@@ -1,0 +1,39 @@
+{
+  "name": "server",
+  "private": true,
+  "version": "0.1.0",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "migration:run": "tsx src/infrastructure/database/migrate.ts up",
+    "migration:revert": "tsx src/infrastructure/database/migrate.ts down",
+    "migration:run:prod": "node dist/infrastructure/database/migrate.js up"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "compression": "^1.8.2",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "typeorm": "^0.3.31",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/compression": "^1.8.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9"
+  }
+}

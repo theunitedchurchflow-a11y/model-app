@@ -1,0 +1,209 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Colour carries meaning here, so it is used for nothing else:
+ *   key  (amber) = primary keys      rel (teal) = foreign keys and relationships
+ * Everything around them stays neutral. Components use these tokens, never raw colours.
+ */
+:root {
+  --canvas: #f6f7f8;
+  --surface: #ffffff;
+  --subtle: #eef0f2;
+  --hover: #e6e9ec;
+  --line: #dde1e5;
+  --line-strong: #b9c0c7;
+  --fg: #14181c;
+  --fg-muted: #55606b;
+  --fg-faint: #69747f;
+  --ink: #14181c;
+  --ink-hover: #2b3238;
+  --on-ink: #ffffff;
+  --link: #1f5fbf;
+  --key: #8f5200;
+  --key-soft: #fbf0dc;
+  --rel: #0b716c;
+  --rel-line: #2a9d96;
+  --rel-soft: #ddf2f0;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warn: #9c3f00;
+  --warn-soft: #fdeee3;
+  --ok: #1d7040;
+  --ok-soft: #e4f4ea;
+  --shadow: 0 1px 2px rgb(20 24 28 / 0.06), 0 4px 12px rgb(20 24 28 / 0.06);
+  --shadow-pop: 0 2px 6px rgb(20 24 28 / 0.08), 0 16px 40px rgb(20 24 28 / 0.16);
+  color-scheme: light;
+}
+.dark {
+  --canvas: #0f1214;
+  --surface: #171b1f;
+  --subtle: #1f252a;
+  --hover: #293037;
+  --line: #2b3238;
+  --line-strong: #48525b;
+  --fg: #eef1f3;
+  --fg-muted: #a7b1ba;
+  --fg-faint: #8b96a0;
+  --ink: #eef1f3;
+  --ink-hover: #ffffff;
+  --on-ink: #14181c;
+  --link: #7fb2ff;
+  --key: #f0b44c;
+  --key-soft: #33280f;
+  --rel: #4fcfc3;
+  --rel-line: #3cc4b8;
+  --rel-soft: #0f302e;
+  --danger: #ff958b;
+  --danger-soft: #3b1a17;
+  --warn: #ffa766;
+  --warn-soft: #382110;
+  --ok: #6bd193;
+  --ok-soft: #12301d;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-on-ink: var(--on-ink);
+  --color-link: var(--link);
+  --color-key: var(--key);
+  --color-key-soft: var(--key-soft);
+  --color-rel: var(--rel);
+  --color-rel-line: var(--rel-line);
+  --color-rel-soft: var(--rel-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-pop);
+  --animate-pop: pop 140ms ease-out;
+  --animate-fade: fade 140ms ease-out;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  [role="button"],
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--rel-line) 30%, transparent);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+/* React Flow reads these variables; its own stylesheet is imported by the canvas. */
+.react-flow {
+  --xy-background-color: var(--canvas);
+  --xy-background-pattern-dots-color: var(--line-strong);
+  --xy-edge-stroke: var(--rel-line);
+  --xy-attribution-background-color: transparent;
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--canvas) 70%, transparent);
+  --xy-minimap-node-background-color: var(--line-strong);
+}
+.edge-flow {
+  stroke-dasharray: 6 4;
+  animation: flow 700ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Marks inside the Monaco editor, which draws its own elements. */
+.code-note-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rel-line);
+}
+.code-active-line {
+  background: var(--rel-soft);
+}

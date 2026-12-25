@@ -1,0 +1,229 @@
+import { useQueryClient } from "@tanstack/react-query"
+import { X } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useParams } from "react-router-dom"
+import { CodeView } from "../../components/code/CodeView"
+import { DataPlayground } from "../../components/data/DataPlayground"
+import { QueryView } from "../../components/query/QueryView"
+import { Button, IconButton } from "../../components/shared/Button"
+import { Notice } from "../../components/shared/Display"
+import { ErrorState, Skeleton, SlowNotice } from "../../components/shared/States"
+import { AddModelDialog } from "../../components/workspace/AddModelDialog"
+import { DiagramView } from "../../components/workspace/DiagramView"
+import { ImportDialog } from "../../components/workspace/ImportDialog"
+import { IssuesView } from "../../components/workspace/IssuesView"
+import { LeftSidebar } from "../../components/workspace/LeftSidebar"
+import { RelationshipDialog, type RelationshipDraft } from "../../components/workspace/RelationshipDialog"
+import { RightPanel } from "../../components/workspace/RightPanel"
+import { TopBar } from "../../components/workspace/TopBar"
+import { useToast } from "../../contexts/ToastContext"
+import { physicalIds } from "../../engine/linking"
+import { isManyToMany, relationshipById } from "../../engine/model"
+import { isCurrent, useAutosave } from "../../hooks/useAutosave"
+import { useIssues } from "../../hooks/useIssues"
+import { useMediaQuery } from "../../hooks/useMediaQuery"
+import { useProject } from "../../hooks/useProjects"
+import { useWorkspaceKeys } from "../../hooks/useWorkspaceKeys"
+import { useWorkspace } from "../../stores/workspace.store"
+import { cn } from "../../utils/cn"
+
+export default function WorkspacePage() {
+  const { id = "" } = useParams()
+  const query = useProject(id)
+  const openId = useWorkspace((s) => s.projectId)
+  const { open, close } = useWorkspace.getState()
+  const { refresh } = query
+  const client = useQueryClient()
+  const flush = useAutosave()
+
+  useEffect(() => {
+    // A cached copy may be out of date, so the editor waits for the fresh one.
+    if (!query.data || query.fetching || openId === id) return
+    if (isCurrent(query.data)) open(query.data)
+    else refresh()
+  }, [query.data, query.fetching, openId, id, open, refresh])
+  useEffect(
+    () => () => {
+      flush()
+      close()
+    },
+    [id, flush, close],
+  )
+
+  if (query.error && openId !== id) return <ErrorState className="h-full justify-center" message={query.error} onRetry={refresh} />
+  if (openId !== id) return <WorkspaceSkeleton />
+  return (
+    <Workspace
+      onReload={() => {
+        close()
+        void client.resetQueries({ queryKey: ["project", id] })
+      }}
+    />
+  )
+}
+
+function Workspace({ onReload }: { onReload: () => void }) {
+  const { doc, name, view, selection, select, edit, activeRow, setActiveRow, saveState } = useWorkspace()
+  const { notify } = useToast()
+  const wide = useMediaQuery("(min-width: 1024px)")
+  const [left, setLeft] = useState(wide)
+  const [right, setRight] = useState(wide)
+  const [dialog, setDialog] = useState<"model" | "import" | null>(null)
+  const [draft, setDraft] = useState<RelationshipDraft | null>(null)
+  const issues = useIssues(doc)
+  useWorkspaceKeys()
+
+  const relationshipId = selection?.kind === "relationship" ? selection.id : null
+  const followed = useMemo(() => (relationshipId ? new Set(physicalIds(doc, relationshipId)) : undefined), [doc, relationshipId])
+  const involved = useMemo(() => {
+    const r = relationshipId ? relationshipById(doc, relationshipId) : undefined
+    if (!r) return undefined
+    // The junction goes between the two tables it joins.
+    return [...new Set(isManyToMany(r) ? [r.leftId, r.junctionId, r.rightId] : [r.principalId, r.dependentId])].filter((x) => x !== null)
+  }, [doc, relationshipId])
+  const chooseRelationship = useCallback((id: string | null) => select(id ? { kind: "relationship", id } : null), [select])
+  // On a small screen the panels cover the diagram, so choosing something swaps one for the other.
+  const [shown, setShown] = useState(selection)
+  if (selection !== shown) {
+    setShown(selection)
+    if (!wide && selection) {
+      setLeft(false)
+      setRight(true)
+    }
+  }
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <TopBar
+        issues={issues}
+        left={left}
+        right={right}
+        onLeft={() => {
+          setLeft(!left)
+          if (!wide) setRight(false)
+        }}
+        onRight={() => {
+          setRight(!right)
+          if (!wide) setLeft(false)
+        }}
+      />
+      {saveState === "conflict" && (
+        <Notice tone="danger" className="rounded-none">
+          <span className="flex flex-wrap items-center gap-3">
+            This project was changed in another tab or device, so your latest edits here are not being saved.
+            <Button size="sm" data-cy="reload-project" onClick={onReload}>
+              Load the newer version
+            </Button>
+          </span>
+        </Notice>
+      )}
+      <div className="relative flex min-h-0 flex-1">
+        <Panel side="left" open={left} label="Models" onClose={() => setLeft(false)}>
+          <LeftSidebar
+            issues={issues}
+            onAddModel={() => setDialog("model")}
+            onConnect={() => setDraft({ fromId: selection?.kind === "entity" ? selection.id : null, toId: null })}
+            onImport={() => setDialog("import")}
+          />
+        </Panel>
+        <main className="relative min-w-0 flex-1">
+          {view === "diagram" && (
+            <DiagramView issues={issues} onConnect={setDraft} onAddModel={() => setDialog("model")} onImport={() => setDialog("import")} />
+          )}
+          {view === "data" && (
+            <DataPlayground
+              className="h-full"
+              doc={doc}
+              onChange={edit}
+              active={activeRow}
+              onActive={setActiveRow}
+              relationshipIds={followed}
+              entityIds={involved}
+              toolbar={
+                followed && (
+                  <span className="flex items-center gap-1.5 text-[13px] text-fg-muted">
+                    Only the tables of this relationship
+                    <button type="button" data-cy="follow-all" className="font-medium text-link hover:underline" onClick={() => select(null)}>
+                      Show all
+                    </button>
+                  </span>
+                )
+              }
+            />
+          )}
+          {view === "query" && <QueryView className="h-full" doc={doc} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
+          {view === "code" && <CodeView className="h-full" doc={doc} projectName={name} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
+          {view === "issues" && <IssuesView className="h-full" issues={issues} hasModels={doc.entities.length > 0} />}
+        </main>
+        <Panel side="right" open={right} label="Details" onClose={() => setRight(false)}>
+          <RightPanel issues={issues} />
+        </Panel>
+      </div>
+      <AddModelDialog open={dialog === "model"} onClose={() => setDialog(null)} />
+      <ImportDialog
+        open={dialog === "import"}
+        onClose={() => setDialog(null)}
+        base={doc}
+        submitLabel="Add to project"
+        onImport={(next) => {
+          edit(() => next)
+          setDialog(null)
+          const added = next.entities.length - doc.entities.length
+          notify(`${added} ${added === 1 ? "model" : "models"} added`, "success")
+        }}
+      />
+      <RelationshipDialog draft={draft} onClose={() => setDraft(null)} />
+    </div>
+  )
+}
+
+interface PanelProps {
+  side: "left" | "right"
+  open: boolean
+  label: string
+  onClose: () => void
+  children: ReactNode
+}
+
+/** Beside the canvas on a wide screen, over it on a narrow one. */
+function Panel({ side, open, label, onClose, children }: PanelProps) {
+  if (!open) return null
+  return (
+    <aside
+      aria-label={label}
+      className={cn(
+        "flex min-h-0 shrink-0 flex-col bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:z-20 max-lg:shadow-pop",
+        side === "left" ? "w-64 border-r max-lg:left-0" : "w-[380px] max-w-full border-l max-lg:right-0",
+      )}
+    >
+      <IconButton label={`Close ${label.toLowerCase()}`} data-cy={`close-${side}`} className="absolute right-2 top-2 z-10 lg:hidden" onClick={onClose}>
+        <X />
+      </IconButton>
+      {children}
+    </aside>
+  )
+}
+
+const WorkspaceSkeleton = () => (
+  <div className="flex h-dvh flex-col" aria-label="Loading the project">
+    <div className="flex h-12 items-center gap-3 border-b bg-surface px-3">
+      <Skeleton className="size-7" />
+      <Skeleton className="h-5 w-40" />
+      <Skeleton className="mx-auto h-7 w-80 max-md:hidden" />
+    </div>
+    <div className="flex flex-1">
+      <div className="w-64 space-y-3 border-r bg-surface p-4 max-lg:hidden">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Skeleton key={n} className="h-5" />
+        ))}
+      </div>
+      <div className="grid flex-1 place-content-center gap-6">
+        <div className="flex gap-24">
+          <Skeleton className="h-40 w-56" />
+          <Skeleton className="mt-16 h-48 w-56 max-sm:hidden" />
+        </div>
+        <SlowNotice />
+      </div>
+    </div>
+  </div>
+)

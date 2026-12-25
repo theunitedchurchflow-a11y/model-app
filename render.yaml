@@ -1,0 +1,33 @@
+# Render blueprint for the API. The client is deployed on Vercel from the `client` folder.
+services:
+  - type: web
+    name: relatedb-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm --workspace server run build
+    # Migrations run first, so the new code never meets an old schema. They only touch DB_SCHEMA.
+    startCommand: npm --workspace server run migration:run:prod && npm --workspace server run start
+    healthCheckPath: /api/v1/health
+    buildFilter:
+      paths:
+        - server/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_SCHEMA
+        value: relatedb
+      - key: DB_POOL_MAX
+        value: "3"
+      # Filled in on Render, never in this file.
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: turns on the AI tutor.
+      - key: ANTHROPIC_API_KEY
+        sync: false
