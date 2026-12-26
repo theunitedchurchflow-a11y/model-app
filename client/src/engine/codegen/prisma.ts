@@ -6,6 +6,7 @@ import {
   deleteEffect,
   editableColumns,
   exampleValue,
+  hexOf,
   moveTarget,
   clashNote,
   isGenerated,
@@ -31,6 +32,7 @@ const TYPES: Record<Attribute["type"], (a: Attribute) => [string, string]> = {
   date: () => ["DateTime", "@db.Date"],
   datetime: () => ["DateTime", ""],
   json: () => ["Json", ""],
+  binary: () => ["Bytes", ""],
 }
 const DELETE = { cascade: "Cascade", restrict: "Restrict", "set-null": "SetNull" } as const
 
@@ -135,6 +137,7 @@ function value(a: Attribute, v: Cell): string {
   if (a.type === "bigint") return `${v}n`
   if (a.type === "date" || a.type === "datetime") return `new Date(${JSON.stringify(v)})`
   if (a.type === "json") return "{}"
+  if (a.type === "binary") return `Buffer.from("${hexOf(v)}", "hex")`
   return typeof v === "string" ? JSON.stringify(v) : String(v)
 }
 

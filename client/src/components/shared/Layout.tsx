@@ -1,9 +1,10 @@
-import { BookOpen, KeyRound, LayoutGrid, LogOut, Moon, Sun, UserRound } from "lucide-react"
+import { BookOpen, KeyRound, LayoutGrid, LogOut, Moon, Sparkles, Sun, UserRound } from "lucide-react"
 import { useState } from "react"
-import { Link, NavLink, Outlet } from "react-router-dom"
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom"
 import { useAuth } from "../../contexts/AuthContext"
 import { useTheme } from "../../contexts/ThemeContext"
 import { cn } from "../../utils/cn"
+import { AiTokenIndicator } from "../ai/AiTokenIndicator"
 import { IconButton } from "./Button"
 import { ChangePasswordDialog } from "./ChangePasswordDialog"
 import { Logo } from "./Display"
@@ -20,6 +21,7 @@ export function ThemeToggle() {
 
 export function AccountMenu() {
   const { user, signOut } = useAuth()
+  const navigate = useNavigate()
   const [changing, setChanging] = useState(false)
   if (!user) return null
   return (
@@ -42,6 +44,7 @@ export function AccountMenu() {
           </button>
         }
         items={[
+          { name: "account-ai", label: "AI settings", icon: <Sparkles />, onSelect: () => void navigate("/settings") },
           { name: "account-password", label: "Change password", icon: <KeyRound />, onSelect: () => setChanging(true) },
           { name: "account-sign-out", label: "Sign out", icon: <LogOut />, onSelect: () => void signOut(), separated: true },
         ]}
@@ -82,6 +85,7 @@ export function Layout() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1.5">
+            <AiTokenIndicator />
             <ThemeToggle />
             <AccountMenu />
           </div>

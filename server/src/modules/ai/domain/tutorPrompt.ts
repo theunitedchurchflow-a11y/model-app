@@ -1,8 +1,6 @@
-import type { AiMessage } from "../../../infrastructure/ai/aiProvider";
+import type { AiChatMessage } from "../../../infrastructure/ai/aiProvider";
 import type { AiTopic } from "../dto/ai.dto";
-
-/** Makes text unable to open or close the tags that mark it as data. */
-export const inert = (text: string): string => text.replace(/</g, "‹").replace(/>/g, "›");
+import { inert, joinSections, section } from "./prompt";
 
 const SUBJECT: Record<AiTopic, string> = {
   relationship: "one relationship in the learner's database model",
@@ -25,7 +23,7 @@ How to answer:
 - You cannot change the model. When a change would help, say what to change and why, and leave the decision to the learner.
 - If the question has nothing to do with databases or software, say so briefly and suggest a question about their model.`;
 
-export function buildMessages(topic: AiTopic, facts: string, question: string, history: AiMessage[]): AiMessage[] {
-  const content = `This is about ${SUBJECT[topic]}.\n\n<facts>\n${inert(facts)}\n</facts>\n\n<question>\n${inert(question)}\n</question>`;
-  return [...history, { role: "user", content }];
+export function buildMessages(topic: AiTopic, facts: string, question: string, history: AiChatMessage[]): AiChatMessage[] {
+  const content = joinSections(`This is about ${SUBJECT[topic]}.`, section("facts", facts), section("question", question));
+  return [...history.map((m) => ({ ...m, content: inert(m.content) })), { role: "user", content }];
 }

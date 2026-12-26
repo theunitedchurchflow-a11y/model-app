@@ -1,8 +1,9 @@
 import { ArrowUp, Square } from "lucide-react"
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react"
-import { useAiStatus, useAsk } from "../../hooks/useAsk"
-import type { AiTopic } from "../../types/domain.types"
+import { useAsk } from "../../hooks/useAsk"
+import type { AiTopic } from "../../types/ai.types"
 import { cn } from "../../utils/cn"
+import { AiGate } from "../ai/AiGate"
 import { IconButton } from "../shared/Button"
 import { Notice } from "../shared/Display"
 import { Textarea } from "../shared/Field"
@@ -19,13 +20,24 @@ interface AskTutorProps {
 }
 
 /** Mount with a `key`: a new one starts a new conversation. */
-export function AskTutor({ topic, facts, suggestions, className }: AskTutorProps) {
-  const status = useAiStatus()
+export function AskTutor(props: AskTutorProps) {
+  return (
+    <AiGate feature="tutor" className={cn("p-4", props.className)}>
+      <Conversation {...props} />
+    </AiGate>
+  )
+}
+
+function Conversation({ topic, facts, suggestions, className }: AskTutorProps) {
   const { messages, answer, asking, error, ask, stop } = useAsk(topic, facts)
   const [draft, setDraft] = useState("")
   const [pending, setPending] = useState("")
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [messages, answer])
+  useEffect(() => {
+    // Not before the first answer: a lesson must open at its top, and the tutor is at the bottom.
+    // In braces, because newer browsers return a promise here, which React would take for a clean-up function.
+    if (messages.length > 0 || answer) end.current?.scrollIntoView({ block: "nearest" })
+  }, [messages, answer])
 
   const send = async (question: string) => {
     const text = question.trim()
@@ -41,24 +53,6 @@ export function AskTutor({ topic, facts, suggestions, className }: AskTutorProps
     void send(draft)
   }
 
-  if (status.loading)
-    return (
-      <div className={cn("space-y-2 p-4", className)}>
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-    )
-  if (!status.data?.available)
-    return (
-      <div className={cn("p-4", className)}>
-        <Notice>
-          <b className="font-semibold">The AI tutor is not switched on.</b>
-          <p className="mt-1 text-fg-muted">
-            {status.error ?? "Whoever runs this server can switch it on by adding an AI key. Every explanation, exercise and query works without it."}
-          </p>
-        </Notice>
-      </div>
-    )
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       <div className="scroll-slim min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">

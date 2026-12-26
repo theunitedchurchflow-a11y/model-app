@@ -5,6 +5,8 @@ export class AppError extends Error {
     public readonly message: string,
     public readonly statusCode = 400,
     public readonly errors: unknown[] = [],
+    /** Sent to the client as `data`, for failures it has to tell apart. */
+    public readonly data: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = "AppError";

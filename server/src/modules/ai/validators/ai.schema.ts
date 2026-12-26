@@ -1,7 +1,11 @@
 import { z } from "zod";
-import { AI_LIMITS } from "../../../config/constants";
+import { AI_LIMITS, PROJECT_LIMITS } from "../../../config/constants";
+import { AI_IMAGE_TYPES } from "../../../infrastructure/ai/aiProvider";
 import { trimmed } from "../../../shared/utils/zod";
+import { AI_FEATURES } from "../domain/features";
 import { AI_TOPICS } from "../dto/ai.dto";
+
+export const statusSchema = z.object({ query: z.object({ feature: z.enum(AI_FEATURES).optional() }) });
 
 export const askSchema = z.object({
   body: z.object({
@@ -17,4 +21,45 @@ export const askSchema = z.object({
   }),
 });
 
+const tableName = z.string().min(1).max(128);
+
+const image = z.object({
+  mimeType: z.enum(AI_IMAGE_TYPES),
+  data: z
+    .string()
+    .min(1)
+    .max(2_000_000)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Must be base64"),
+  name: z.string().trim().max(120).optional(),
+});
+
+export const modelDraftBodySchema = z.object({
+  body: z.object({
+    description: trimmed(0, AI_LIMITS.description),
+    images: z.array(image).max(AI_LIMITS.images).default([]),
+    existingTables: z.array(tableName).max(PROJECT_LIMITS.entities).default([]),
+    currentDraft: z.string().max(30_000).default(""),
+    answers: z
+      .array(z.object({ question: trimmed(1, 300), answer: trimmed(1, 1000) }))
+      .max(20)
+      .default([]),
+  }),
+});
+
+export const designReviewBodySchema = z.object({
+  body: z.object({
+    name: z.string().trim().max(120),
+    notes: z.string().trim().max(500),
+    facts: z.string().min(1).max(AI_LIMITS.facts),
+    tables: z
+      .array(z.object({ name: tableName, columns: z.array(z.string().max(128)).max(PROJECT_LIMITS.attributes) }))
+      .min(1, "Add a table first")
+      .max(PROJECT_LIMITS.entities),
+    /** What the client's rule engine has already reported. */
+    alreadyFound: z.array(z.string().max(400)).max(40).default([]),
+  }),
+});
+
 export type AskInput = z.infer<typeof askSchema>["body"];
+export type ModelDraftBody = z.infer<typeof modelDraftBodySchema>["body"];
+export type DesignReviewBody = z.infer<typeof designReviewBodySchema>["body"];

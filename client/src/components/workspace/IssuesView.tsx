@@ -5,6 +5,7 @@ import type { Issue } from "../../engine/validate"
 import { useWorkspace } from "../../stores/workspace.store"
 import { cn } from "../../utils/cn"
 import { EmptyState } from "../shared/States"
+import { DesignReview } from "./DesignReview"
 import { IssueCard } from "./IssueCard"
 
 const GROUPS = [
@@ -32,16 +33,23 @@ export function IssuesView({ issues, hasModels, className }: { issues: Issue[]; 
   }
   if (issues.length === 0)
     return (
-      <EmptyState
-        className={cn("justify-center", className)}
-        icon={<CircleCheck />}
-        title={hasModels ? (broken > 0 ? "The model is fine" : "No issues found") : "Nothing to check yet"}
-        action={records || undefined}
-      >
-        {hasModels
-          ? "Every key, type and relationship in this model fits together."
-          : "Add models, and this page explains anything that does not fit together."}
-      </EmptyState>
+      <div className={cn("scroll-slim overflow-y-auto", className)}>
+        <EmptyState
+          className={hasModels ? "" : "h-full justify-center"}
+          icon={<CircleCheck />}
+          title={hasModels ? (broken > 0 ? "The model is fine" : "No issues found") : "Nothing to check yet"}
+          action={records || undefined}
+        >
+          {hasModels
+            ? "Every key, type and relationship in this model fits together."
+            : "Add models, and this page explains anything that does not fit together."}
+        </EmptyState>
+        {hasModels && (
+          <div className="mx-auto max-w-3xl px-4 pb-6 sm:px-6">
+            <DesignReview issues={issues} />
+          </div>
+        )}
+      </div>
     )
   return (
     <div className={cn("scroll-slim overflow-y-auto", className)}>
@@ -65,6 +73,7 @@ export function IssuesView({ issues, hasModels, className }: { issues: Issue[]; 
             </section>
           )
         })}
+        <DesignReview issues={issues} />
       </div>
     </div>
   )

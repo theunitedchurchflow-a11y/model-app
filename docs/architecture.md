@@ -2,7 +2,7 @@
 
 ## The two halves
 
-`client` is a React app that does nearly all the work. `server` is an Express API that stores accounts, projects and lesson progress, and passes questions to the AI tutor.
+`client` is a React app that does nearly all the work. `server` is an Express API that stores accounts, projects and lesson progress, and passes requests to AI providers.
 
 The model, its relationships, its sample rows, the validation, the SQL and the generated code are all computed in the browser. That keeps the diagram, data, query and code views in step without a request, and it means that everything except saving works while the API is slow or asleep.
 
@@ -38,6 +38,40 @@ Routes, validators, controllers, services and repositories, grouped by module un
 
 Passwords are stored as salted scrypt hashes. A session is a random token, of which only a hash is stored. It is sent as a bearer token, so there are no cookies to protect from cross-site requests.
 
-## AI tutor
+## AI
 
-Optional, and off without `ANTHROPIC_API_KEY`. The teaching steps, explanations and lessons are written by the engine and need no AI. The tutor receives a plain-text description of what is on screen and streams its answer.
+Optional, and off until someone saves a provider key. The teaching steps, explanations, checks and lessons are written by the engine and need no AI.
+
+### Rules
+
+- **The engine is the judge.** AI explains, drafts and advises. The tutor gets the engine's facts and may not contradict them. A design review sits apart from the issues, and never calls anything an error.
+- **Nothing is applied without a person.** A model draft goes through `buildDoc`, like pasted code, and is added only from the preview.
+- **Feature code calls `AiService` and nothing else.** It never sees an SDK, a key or a vendor's error.
+
+### How a request runs
+
+`AiService` picks the key, checks the balance, calls the provider, falls back if needed, writes the log, and charges.
+
+1. **Key.** The person's own keys come before the app's. Within each, a key pinned to this feature comes before the key in use.
+2. **Balance.** Only the app's key is metered. An empty balance stops the request before it reaches the provider.
+3. **Call.** Each vendor has a stateless adapter in `infrastructure/ai`, which turns its errors into one of seven kinds. A JSON reply that does not fit is sent back once. A model that cannot see is asked again without the pictures, and the person is told.
+4. **Fallback.** When a model has reached its quota or rate limit, the models its owner starred are tried, four at most. A request never moves to another owner's key, or to another model once text has been shown.
+5. **Log.** One row per try, with counts and no content.
+6. **Charge.** Only a request that worked is charged, for what it used and never below zero. When a person stops an answer halfway, the charge is estimated from its length.
+
+### Keys
+
+Keys are sealed with AES-256-GCM under `AI_KEYS_SECRET`. The owner and provider are part of the seal, so a value copied to another row does not open. `AiCredentialService` is the only place that opens one. A key is never returned, logged or put in a message.
+
+An Ollama address is typed by a person and called by the server. In production it must be https and may not be a private address, redirects are refused, and a saved key is never sent to a new address. A public name that resolves to a private address is not caught.
+
+### Who may do what
+
+`config/permissions.ts` maps people to permissions, and code asks for a permission. `users.is_admin` is set only by `npm run admin:grant`, because emails are not verified. Changes to keys, balances and metering are written to the server log with `audit`.
+
+### Adding a feature
+
+1. Add its id to `features.ts` on the server and to `AI_FEATURES` in the client.
+2. Write its prompt, Zod schema, JSON schema and tidy-up in `modules/ai/domain`. Put what a person typed in a `section`, and add any new tag to `PROMPT_TAGS`. In the JSON schema every property is required and `additionalProperties` is false.
+3. Add a service that calls `AiService`, and a route with `aiRateLimiter`.
+4. Wrap its screen in `AiGate`.

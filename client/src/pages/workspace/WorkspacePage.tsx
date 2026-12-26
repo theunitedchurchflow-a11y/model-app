@@ -152,7 +152,9 @@ function Workspace({ onReload }: { onReload: () => void }) {
             />
           )}
           {view === "query" && <QueryView className="h-full" doc={doc} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
-          {view === "code" && <CodeView className="h-full" doc={doc} projectName={name} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
+          {view === "code" && (
+            <CodeView className="h-full" doc={doc} onChange={edit} projectName={name} relationshipId={relationshipId} onRelationship={chooseRelationship} />
+          )}
           {view === "issues" && <IssuesView className="h-full" issues={issues} hasModels={doc.entities.length > 0} />}
         </main>
         <Panel side="right" open={right} label="Details" onClose={() => setRight(false)}>

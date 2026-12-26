@@ -1,15 +1,19 @@
+import { moveFile } from "../folders"
 import { applyCertainJunctions } from "../infer"
-import { newId, primaryKey } from "../model"
+import { entityById, newId, primaryKey } from "../model"
 import { camel, pascal, sameName, singular } from "../naming"
 import { column, freeName } from "../operations"
 import type { Suggestion } from "../infer"
-import { candidateColumns, connect } from "../relationshipOps"
+import { candidateColumns, connect, ensurePrimaryKey } from "../relationshipOps"
 import type { Attribute, ColumnPair, DataType, DeleteRule, Entity, ProjectDoc } from "../types"
 
 /** What every parser produces. Turning it into a model happens once, here, whatever the source language. */
 export interface RawEntity {
   name: string
+  description?: string
   attributes: Attribute[]
+  /** Where the file that declares it was, when the source came from files. */
+  folder?: string
   /** Groups of column names. */
   uniqueGroups: string[][]
 }
@@ -41,6 +45,25 @@ export interface ImportResult {
   warnings: string[]
 }
 
+/** Collects the columns that could not be read, and says so once for each type instead of once for each column. */
+export function skippedColumns() {
+  const byType = new Map<string, string[]>()
+  const required = (type: string) => type.replace(/\?$|\s*\|\s*(?:null|undefined)\b/g, "")
+  return {
+    /** `Money?` counts as `Money`. */
+    add(type: string, column: string): void {
+      byType.set(required(type), [...(byType.get(required(type)) ?? []), column])
+    },
+    warnings: (): string[] =>
+      [...byType].map(([type, columns]) => {
+        if (columns.length === 1) return `${columns[0]} has the type ${type}, which is not a column or a known model, so it was skipped.`
+        const rest = columns.length - 3
+        const who = new Intl.ListFormat("en").format(rest > 0 ? [...columns.slice(0, 3), `${rest} more`] : columns)
+        return `${who} have the type ${type}, which is not a column or a known model, so they were skipped.${/^[A-Z]\w*$/.test(type) ? ` If ${type} is a class or an enum, add its file too.` : ""}`
+      }),
+  }
+}
+
 export const rawColumn = (name: string, type: DataType, o: Partial<Attribute> = {}): Attribute => column(name, type, o)
 
 const findEntity = (doc: ProjectDoc, name: string) =>
@@ -61,6 +84,7 @@ export function buildDoc(raw: RawModel, base: ProjectDoc): ImportResult {
     const entity: Entity = {
       id: newId(),
       name,
+      ...(r.description ? { description: r.description } : {}),
       attributes: r.attributes.map((a) => ({ ...a, nullable: a.isPrimaryKey ? false : a.nullable })),
       uniqueGroups: [],
     }
@@ -68,6 +92,7 @@ export function buildDoc(raw: RawModel, base: ProjectDoc): ImportResult {
       .map((g) => g.flatMap((n) => findColumn(entity, n)?.id ?? []))
       .filter((g, i) => g.length === r.uniqueGroups[i].length && g.length > 1)
     doc.entities.push(entity)
+    if (r.folder) doc = moveFile(doc, entity.id, r.folder)
   }
 
   // Names inside the imported text mean the imported models, even when the project already had one with that name.
@@ -127,19 +152,41 @@ function pairColumns(link: RawLink, dependent: Entity, principal: Entity): Colum
   return pairs.every((p): p is ColumnPair => p.fk !== undefined && p.pk !== undefined) ? pairs : null
 }
 
-/** The source says two models are related but names no foreign key column. */
+/** The source says two models are related, but not which columns link them. */
 function askAboutColumn(link: RawLink, dependent: Entity, principal: Entity): Suggestion {
   const guess = candidateColumns(principal, dependent).find((a) => sameName(a.name, `${principal.name} Id`))
   const type = link.oneToOne ? ("one-to-one" as const) : ("one-to-many" as const)
-  return {
+  const about = {
     key: `import:${dependent.id}:${principal.id}:${link.columns.join()}`,
-    kind: "foreign-key",
+    kind: "foreign-key" as const,
     title: `${dependent.name} → ${principal.name}`,
+    confidence: "medium" as const,
+    entityIds: [principal.id, dependent.id],
+  }
+  // The column is there. What is missing is the key it should point to.
+  const held = link.columns.length === 1 && primaryKey(principal).length === 0 ? findColumn(dependent, link.columns[0]) : undefined
+  if (held)
+    return {
+      ...about,
+      reason: `${dependent.name}.${held.name} points to ${principal.name}, but no key was found in ${principal.name}. Accepting gives it one.`,
+      apply: (d) => {
+        const keyed = ensurePrimaryKey(d, principal.id, held.type)
+        const pk = primaryKey(entityById(keyed, principal.id)!)[0].id
+        return connect(keyed, {
+          fromId: principal.id,
+          toId: dependent.id,
+          type,
+          required: !held.nullable,
+          onDelete: link.onDelete,
+          columns: [{ fk: held.id, pk }],
+        }).doc
+      },
+    }
+  return {
+    ...about,
     reason: guess
       ? `Your models mention this relationship without naming its foreign key. ${dependent.name}.${guess.name} looks like the right column.`
       : `Your models mention this relationship, but ${dependent.name} has no column to store it. Accepting adds ${pascal(principal.name)}Id to ${dependent.name}.`,
-    confidence: "medium",
-    entityIds: [principal.id, dependent.id],
     apply: (d) =>
       connect(d, {
         fromId: principal.id,

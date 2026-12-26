@@ -28,8 +28,7 @@ const schema = z.object({
   DATABASE_CA_CERT: z.preprocess(emptyToUndefined, z.string().optional()),
   DB_SCHEMA: z.preprocess(emptyToUndefined, schemaName.default("relatedb")),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(20).default(3),
-  ANTHROPIC_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
-  AI_MODEL: z.preprocess(emptyToUndefined, z.string().default("claude-opus-5-6")),
+  AI_KEYS_SECRET: z.preprocess(emptyToUndefined, z.string().min(32, "must be at least 32 characters").optional()),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(90_000),
 });
 
@@ -75,5 +74,10 @@ export const env = {
     .filter(Boolean),
   logLevel: e.LOG_LEVEL,
   database: readDatabase(),
-  ai: { anthropicKey: e.ANTHROPIC_API_KEY, model: e.AI_MODEL, timeoutMs: e.AI_REQUEST_TIMEOUT_MS },
+  ai: {
+    /** Encrypts the saved provider keys. Without it none can be saved, so AI is off. */
+    keysSecret: e.AI_KEYS_SECRET ?? "",
+    configured: e.AI_KEYS_SECRET !== undefined,
+    requestTimeoutMs: e.AI_REQUEST_TIMEOUT_MS,
+  },
 };

@@ -18,6 +18,8 @@ export interface CodeFile {
   language: CodeLanguage
   about: string
   lines: CodeLine[]
+  /** The model this file is about, when it is about one. */
+  modelId?: string
 }
 
 /** Collects lines with optional notes. */
@@ -129,6 +131,9 @@ export function moveTarget(doc: ProjectDoc, l: Link, child?: SampleRow): { index
   const free = others.find((i) => isFree(parents[i]))
   return { index: free ?? others[0] ?? 1, clashes: free === undefined && others.length > 0 }
 }
+
+/** The digits of a binary value, which is kept as PostgreSQL writes it: `\x89504e47`. */
+export const hexOf = (value: Cell): string => String(value).replace(/^\\x/, "")
 
 /** Added to the note of a move that the sample data would refuse. */
 export const clashNote = (clashes: boolean): string =>

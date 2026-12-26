@@ -1,4 +1,4 @@
-import { FileUp, Plus } from "lucide-react"
+import { FileUp, Plus, Sparkles } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { ExampleProjects } from "../../components/dashboard/ExampleProjects"
@@ -19,7 +19,7 @@ export default function DashboardPage() {
   const navigate = useNavigate()
   const { byLesson } = useProgress()
   const create = useCreateProject()
-  const [dialog, setDialog] = useState<"new" | "import" | null>(null)
+  const [dialog, setDialog] = useState<"new" | "import" | "describe" | null>(null)
   /** Which button is waiting, so that only that one shows it. */
   const [starting, setStarting] = useState<string | null>(null)
 
@@ -47,6 +47,9 @@ export default function DashboardPage() {
             <Button data-cy="import-project" icon={<FileUp className="size-4" />} onClick={() => setDialog("import")}>
               Import models
             </Button>
+            <Button data-cy="describe-project" icon={<Sparkles className="size-4" />} onClick={() => setDialog("describe")}>
+              Describe your app
+            </Button>
           </div>
         </div>
         <ProgressCard byLesson={byLesson} />
@@ -64,12 +67,13 @@ export default function DashboardPage() {
         loading={starting === "new"}
       />
       <ImportDialog
-        open={dialog === "import"}
+        open={dialog === "import" || dialog === "describe"}
+        startWith={dialog === "describe" ? "describe" : "code"}
         onClose={() => setDialog(null)}
         base={EMPTY}
         submitLabel="Create project"
         loading={starting === "import"}
-        onImport={(doc) => void start("import", "Imported models", doc)}
+        onImport={(doc, summary) => void start("import", summary === undefined ? "Imported models" : "Drafted models", doc, summary)}
       />
     </div>
   )

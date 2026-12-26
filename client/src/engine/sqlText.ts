@@ -30,6 +30,7 @@ export function sqlType(a: Attribute): string {
     date: "DATE",
     datetime: "TIMESTAMP",
     json: "JSONB",
+    binary: "BYTEA",
   }
   return types[a.type]
 }

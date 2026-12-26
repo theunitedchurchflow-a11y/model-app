@@ -7,6 +7,7 @@ import { logger } from "./infrastructure/logger/logger";
 
 async function main(): Promise<void> {
   if (env.database.unverifiedTls) logger.warn("Database traffic is encrypted, but the server certificate is not verified. Set DATABASE_CA_CERT to verify it.");
+  if (!env.ai.configured) logger.warn("AI is off: provider keys cannot be saved until AI_KEYS_SECRET is set.");
   await connectDatabase();
   const server = createApp().listen(env.port, () => logger.info(`RelateDB API on port ${env.port}, database schema "${env.database.schema}"`));
 

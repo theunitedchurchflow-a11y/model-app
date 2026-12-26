@@ -28,7 +28,7 @@ export class ApiResponse<T = null> {
   static created<T>(message: string, data: T) {
     return new ApiResponse<T>(true, message, 201, data);
   }
-  static error(message: string, statusCode = 400, errors: unknown[] = []) {
-    return new ApiResponse<null>(false, message, statusCode, null, errors);
+  static error(message: string, statusCode = 400, errors: unknown[] = [], data: Record<string, unknown> | null = null) {
+    return new ApiResponse(false, message, statusCode, data, errors);
   }
 }

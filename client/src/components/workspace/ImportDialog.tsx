@@ -1,26 +1,39 @@
-import { FileUp, TriangleAlert } from "lucide-react"
+import { FileCode, FileUp, Folder, FolderUp, X } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { detectFormat, FORMAT_LABEL, IMPORT_FORMATS, importModels, type ImportFormat, type ImportResult } from "../../engine/import"
-import { relationshipType, titleOf, TYPE_SHORT } from "../../engine/model"
+import { removeFolder, removeRoot, sourceRoots } from "../../engine/import/files"
+import { findDeclaration } from "../../engine/import/source"
 import type { ProjectDoc } from "../../engine/types"
+import { useAccepted } from "../../hooks/useAccepted"
 import { useDebounce } from "../../hooks/useDebounce"
 import { errorMessage } from "../../utils/errors"
+import { addSources } from "../../utils/sourceFiles"
 import { Button } from "../shared/Button"
-import { Badge, Notice } from "../shared/Display"
-import { Select, Switch, Textarea } from "../shared/Field"
+import { Notice } from "../shared/Display"
+import { Select, Textarea } from "../shared/Field"
 import { Modal } from "../shared/Modal"
+import { Tabs } from "../shared/Navigation"
+import { DescribeModels } from "./DescribeModels"
+import { ImportFindings } from "./ImportFindings"
 import { IMPORT_SAMPLES } from "./importSamples"
 
-const MAX_BYTES = 1_000_000
+const WAYS = [
+  { value: "code", label: "Paste code" },
+  { value: "describe", label: "Describe it to AI" },
+] as const
+export type ImportWay = (typeof WAYS)[number]["value"]
 
 interface ImportDialogProps {
   open: boolean
+  /** Which way is shown first. */
+  startWith?: ImportWay
   onClose: () => void
   /** What the imported models are added to. */
   base: ProjectDoc
   submitLabel: string
   loading?: boolean
-  onImport: (doc: ProjectDoc) => void
+  /** The summary comes only with models drafted by AI. */
+  onImport: (doc: ProjectDoc, summary?: string) => void
 }
 
 export function ImportDialog(props: ImportDialogProps) {
@@ -30,10 +43,26 @@ export function ImportDialog(props: ImportDialogProps) {
       onClose={props.onClose}
       size="lg"
       title="Import models"
-      description="Paste code or open a file. You see what was understood before anything is added."
+      description="From code you have, or from a description. You see the result before anything is added."
     >
-      <ImportForm {...props} />
+      <ImportWays {...props} />
     </Modal>
+  )
+}
+
+function ImportWays({ startWith = "code", loading = false, ...rest }: ImportDialogProps) {
+  const [way, setWay] = useState<ImportWay>(startWith)
+  // Both stay mounted, so that switching between them loses nothing.
+  return (
+    <>
+      <Tabs items={WAYS} value={way} onChange={setWay} label="How to add models" name="import-way" className="mb-4" />
+      <div hidden={way !== "code"}>
+        <ImportForm {...rest} loading={loading} />
+      </div>
+      <div hidden={way !== "describe"}>
+        <DescribeModels {...rest} loading={loading} />
+      </div>
+    </>
   )
 }
 
@@ -49,36 +78,55 @@ function analyse(source: string, format: ImportFormat | null, base: ProjectDoc):
   }
 }
 
-function ImportForm({ onClose, base, submitLabel, loading = false, onImport }: ImportDialogProps) {
+function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<ImportDialogProps, "open" | "startWith">) {
   const [source, setSource] = useState("")
   const [picked, setPicked] = useState<ImportFormat | null>(null)
-  const [accepted, setAccepted] = useState<Set<string>>(new Set())
+  const { accepted, toggle, applyTo } = useAccepted()
   const [fileError, setFileError] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+  const [aboutFiles, setAboutFiles] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const folder = useRef<HTMLInputElement>(null)
+  const code = useRef<HTMLTextAreaElement>(null)
   const settled = useDebounce(source, 250)
   const detected = useMemo(() => detectFormat(settled), [settled])
   const format = picked ?? detected
   const analysis = useMemo(() => analyse(settled, format, base), [settled, format, base])
   const result = analysis?.result
+  const roots = useMemo(() => sourceRoots(source), [source])
 
-  const read = async (chosen: File | undefined) => {
-    if (!chosen) return
-    if (chosen.size > MAX_BYTES) return setFileError("That file is larger than 1 MB. Import part of it instead.")
-    setFileError(null)
+  const replace = (text: string) => {
+    setSource(text)
     setPicked(null)
-    setSource(await chosen.text())
+    setAboutFiles(null)
+    setFileError(null)
   }
-  const submit = () => {
-    if (!result) return
-    onImport(result.questions.filter((q) => accepted.has(q.key)).reduce((d, q) => q.apply(d), result.doc))
+  const showCode = (model: string) => {
+    const box = code.current
+    const found = findDeclaration(source, model)
+    if (!box || !found) return
+    box.focus()
+    box.setSelectionRange(found.start, found.end)
+    // Lines do not wrap here, so the line number says how far down it is. One line stays above it.
+    const line = source.slice(0, found.start).split("\n").length - 1
+    box.scrollTo({ top: Math.max(0, line - 1) * parseFloat(getComputedStyle(box).lineHeight), left: 0 })
   }
-  const toggle = (key: string, on: boolean) =>
-    setAccepted((all) => {
-      const next = new Set(all)
-      if (on) next.add(key)
-      else next.delete(key)
-      return next
-    })
+  const read = async (input: HTMLInputElement) => {
+    const chosen = [...(input.files ?? [])]
+    input.value = "" // so that choosing the same files again is noticed
+    if (chosen.length === 0) return
+    setReading(true)
+    try {
+      const { text, about } = await addSources(source, chosen)
+      replace(text)
+      setAboutFiles(about)
+    } catch (err) {
+      setAboutFiles(null)
+      setFileError(errorMessage(err))
+    } finally {
+      setReading(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -98,19 +146,18 @@ function ImportForm({ onClose, base, submitLabel, loading = false, onImport }: I
           ))}
         </Select>
         <Button data-cy="import-file" icon={<FileUp className="size-4" />} onClick={() => file.current?.click()}>
-          Open a file
+          {source.trim() ? "Add files" : "Open files"}
         </Button>
-        <input
-          ref={file}
-          type="file"
-          hidden
-          data-cy="import-file-input"
-          accept=".sql,.cs,.ts,.json,.txt"
-          onChange={(e) => {
-            void read(e.target.files?.[0])
-            e.target.value = ""
-          }}
-        />
+        <Button data-cy="import-folder" loading={reading} icon={<FolderUp className="size-4" />} onClick={() => folder.current?.click()}>
+          {source.trim() ? "Add a folder" : "Open a folder"}
+        </Button>
+        {source !== "" && (
+          <Button variant="ghost" data-cy="import-clear" onClick={() => replace("")}>
+            Clear
+          </Button>
+        )}
+        <input ref={file} type="file" hidden multiple data-cy="import-file-input" accept=".sql,.cs,.ts,.json,.txt" onChange={(e) => void read(e.target)} />
+        <input ref={folder} type="file" hidden webkitdirectory="" data-cy="import-folder-input" onChange={(e) => void read(e.target)} />
         <span className="ml-auto flex flex-wrap items-center gap-1 text-[13px] text-fg-muted">
           Try:
           {IMPORT_FORMATS.map((f) => (
@@ -119,18 +166,40 @@ function ImportForm({ onClose, base, submitLabel, loading = false, onImport }: I
               type="button"
               data-cy={`import-sample-${f}`}
               className="rounded px-1.5 py-0.5 font-medium text-link hover:bg-hover"
-              onClick={() => {
-                setPicked(null)
-                setSource(IMPORT_SAMPLES[f])
-              }}
+              onClick={() => replace(IMPORT_SAMPLES[f])}
             >
               {f === "csharp" ? "C#" : f === "typescript" ? "TypeScript" : f.toUpperCase()}
             </button>
           ))}
         </span>
       </div>
+      {roots.length > 0 && (
+        <ul aria-label="Added files and folders" className="scroll-slim flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+          {roots.map((r) => (
+            <li key={r.name} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border pl-2 text-[13px]">
+              {r.isFolder ? (
+                <Folder className="size-3.5 shrink-0 text-fg-muted" aria-hidden />
+              ) : (
+                <FileCode className="size-3.5 shrink-0 text-fg-muted" aria-hidden />
+              )}
+              <span className="truncate">{r.name}</span>
+              {r.isFolder && <span className="tabular text-fg-muted">{r.count}</span>}
+              <button
+                type="button"
+                aria-label={`Remove ${r.name}`}
+                data-cy={`import-remove-${r.name}`}
+                className="grid size-6 shrink-0 place-items-center rounded text-fg-faint hover:bg-hover hover:text-fg"
+                onClick={() => replace(removeRoot(source, r.name))}
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <Textarea
+          ref={code}
           aria-label="Code to import"
           data-cy="import-source"
           spellCheck={false}
@@ -142,13 +211,23 @@ function ImportForm({ onClose, base, submitLabel, loading = false, onImport }: I
         />
         <div className="scroll-slim space-y-4 overflow-y-auto md:h-96" aria-live="polite">
           {fileError && <Notice tone="danger">{fileError}</Notice>}
+          {aboutFiles && <p className="text-[13px] text-fg-muted">{aboutFiles}</p>}
           {analysis?.error && <Notice tone="danger">{analysis.error}</Notice>}
           {!analysis && !fileError && (
             <p className="grid h-full place-content-center px-6 text-center text-fg-muted">
               What was found appears here: models, relationships, and anything that needs your answer.
             </p>
           )}
-          {result && <Findings base={base} result={result} accepted={accepted} onToggle={toggle} />}
+          {result && (
+            <ImportFindings
+              base={base}
+              result={result}
+              accepted={accepted}
+              onToggle={toggle}
+              onOpen={showCode}
+              onRemoveFolder={roots.length > 0 ? (f) => replace(removeFolder(source, f)) : undefined}
+            />
+          )}
         </div>
       </div>
       <div className="flex justify-end gap-2">
@@ -158,80 +237,13 @@ function ImportForm({ onClose, base, submitLabel, loading = false, onImport }: I
         <Button
           variant="primary"
           data-cy="import-submit"
-          loading={loading}
+          loading={loading ?? false}
           disabled={!result || result.doc.entities.length === base.entities.length || settled !== source}
-          onClick={submit}
+          onClick={() => result && onImport(applyTo(result))}
         >
           {submitLabel}
         </Button>
       </div>
     </div>
-  )
-}
-
-interface FindingsProps {
-  base: ProjectDoc
-  result: ImportResult
-  accepted: Set<string>
-  onToggle: (key: string, on: boolean) => void
-}
-
-function Findings({ base, result, accepted, onToggle }: FindingsProps) {
-  const known = new Set([...base.entities.map((e) => e.id), ...base.relationships.map((r) => r.id)])
-  const models = result.doc.entities.filter((e) => !known.has(e.id))
-  const links = result.doc.relationships.filter((r) => !known.has(r.id))
-  return (
-    <>
-      {result.warnings.map((w) => (
-        <Notice key={w} tone="warn" icon={<TriangleAlert className="text-warn" />}>
-          {w}
-        </Notice>
-      ))}
-      <section>
-        <h3 className="mb-1.5 text-[13px] font-semibold">Models ({models.length})</h3>
-        <ul className="flex flex-wrap gap-1.5">
-          {models.map((e) => (
-            <li key={e.id}>
-              <Badge mono className="text-fg">
-                {e.name} <span className="font-normal text-fg-muted">{e.attributes.length}</span>
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {links.length > 0 && (
-        <section>
-          <h3 className="mb-1.5 text-[13px] font-semibold">Relationships ({links.length})</h3>
-          <ul className="space-y-1">
-            {links.map((r) => (
-              <li key={r.id} className="flex items-center gap-2">
-                <Badge tone="rel" mono className="w-9 justify-center">
-                  {TYPE_SHORT[relationshipType(r)]}
-                </Badge>
-                {titleOf(result.doc, r)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {result.questions.length > 0 && (
-        <section>
-          <h3 className="text-[13px] font-semibold">Are these relationships? ({result.questions.length})</h3>
-          <p className="mb-2 text-[13px] text-fg-muted">The code only hints at them, so they are left out unless you switch them on.</p>
-          <div className="space-y-2.5">
-            {result.questions.map((q) => (
-              <Switch
-                key={q.key}
-                label={q.title}
-                hint={q.reason}
-                checked={accepted.has(q.key)}
-                onChange={(on) => onToggle(q.key, on)}
-                data-cy="import-question"
-              />
-            ))}
-          </div>
-        </section>
-      )}
-    </>
   )
 }

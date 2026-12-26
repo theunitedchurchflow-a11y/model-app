@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AiEndpoints } from "../endpoints/ai.endpoints"
-import type { AiMessage, AiTopic } from "../types/domain.types"
+import type { AiMessage, AiTopic } from "../types/ai.types"
 import { errorMessage } from "../utils/errors"
-import { useApiQuery } from "./useApi"
+import { useRefreshAi } from "./useAi"
 
 const HISTORY = 8
-
-export const useAiStatus = () => useApiQuery(["ai-status"], () => AiEndpoints.status(), { staleTime: 10 * 60_000 })
 
 /** One conversation with the tutor. Mount its component with a new `key` to start over, for example when another relationship is selected. */
 export function useAsk(topic: AiTopic, facts: string) {
@@ -15,6 +13,7 @@ export function useAsk(topic: AiTopic, facts: string) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const refreshAi = useRefreshAi()
 
   useEffect(() => () => abort.current?.abort(), [])
 
@@ -44,9 +43,10 @@ export function useAsk(topic: AiTopic, facts: string) {
         return false
       } finally {
         if (abort.current === controller) setAsking(false)
+        refreshAi()
       }
     },
-    [topic, facts, messages],
+    [topic, facts, messages, refreshAi],
   )
   const stop = useCallback(() => {
     abort.current?.abort()

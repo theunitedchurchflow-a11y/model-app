@@ -1,13 +1,16 @@
 import { AUTH } from "../../../config/constants";
+import { permissionsOf } from "../../../config/permissions";
 import { AppError } from "../../../shared/errors/AppError";
 import type { Actor } from "../../../shared/http/request";
 import { runInTransaction, type Tx } from "../../../shared/repositories/baseRepository";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "../domain/password";
 import { hashToken, newSessionToken } from "../domain/sessionToken";
-import type { SessionDTO, UserDTO } from "../dto/auth.dto";
+import type { AccountRow, SessionDTO, UserDTO } from "../dto/auth.dto";
 import { SessionRepository } from "../repositories/session.repository";
 import { UserRepository } from "../repositories/user.repository";
 import type { ChangePasswordInput, LoginInput, RegisterInput } from "../validators/auth.schema";
+
+const toUserDTO = ({ id, email, name, isAdmin }: AccountRow): UserDTO => ({ id, email, name, permissions: permissionsOf(isAdmin) });
 
 export class AuthService {
   static Instance = new AuthService();
@@ -34,12 +37,13 @@ export class AuthService {
     const ok = user ? await verifyPassword(password, user.passwordHash) : await verifyAgainstDecoy(password);
     if (!user || !ok) throw AppError.unauthorised("Email or password is incorrect");
     await this.sessions.purgeExpired(user.id);
-    return this.openSession({ id: user.id, email: user.email, name: user.name });
+    return this.openSession(user);
   }
 
   /** Resolves a bearer token to its user, or null when it is unknown or expired. */
-  resolve(token: string): Promise<UserDTO | null> {
-    return this.sessions.findUser(hashToken(token));
+  async resolve(token: string): Promise<UserDTO | null> {
+    const user = await this.sessions.findUser(hashToken(token));
+    return user && toUserDTO(user);
   }
 
   logout(token: string): Promise<void> {
@@ -59,10 +63,10 @@ export class AuthService {
     });
   }
 
-  private async openSession(user: UserDTO, tx?: Tx): Promise<SessionDTO> {
+  private async openSession(user: AccountRow, tx?: Tx): Promise<SessionDTO> {
     const token = newSessionToken();
     const expiresAt = new Date(Date.now() + AUTH.sessionDays * 86_400_000);
     await this.sessions.createSession(user.id, hashToken(token), expiresAt, tx);
-    return { token, expiresAt, user };
+    return { token, expiresAt, user: toUserDTO(user) };
   }
 }

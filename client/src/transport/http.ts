@@ -13,6 +13,8 @@ export class ApiError extends Error {
     message: string,
     public readonly statusCode: number,
     public readonly errors: ValidationError[] = [],
+    /** Which kind of failure it was, where the server says: `no_key`, `no_credits` and so on. */
+    public readonly reason: string | null = null,
   ) {
     super(message)
     this.name = "ApiError"
@@ -32,11 +34,14 @@ http.interceptors.response.use(undefined, (error: unknown) => {
   return Promise.reject(failure)
 })
 
+type ErrorBody = Partial<ApiResponse<{ reason?: string }>> | null | undefined
+const failed = (status: number, body: ErrorBody): ApiError =>
+  new ApiError(body?.message ?? "Something went wrong. Try again.", status, body?.errors ?? [], body?.data?.reason ?? null)
+
 export function normaliseError(error: unknown): ApiError {
   if (error instanceof ApiError) return error
   if (!axios.isAxiosError(error)) return new ApiError(error instanceof Error ? error.message : "Something went wrong.", 500)
-  const body = error.response?.data as Partial<ApiResponse<unknown>> | undefined
-  if (error.response) return new ApiError(body?.message ?? "Something went wrong. Try again.", error.response.status, body?.errors ?? [])
+  if (error.response) return failed(error.response.status, error.response.data as ErrorBody)
   if (error.code === "ECONNABORTED") return new ApiError("The server took too long to answer. Try again.", 408)
   return new ApiError(UNREACHABLE, 0)
 }
@@ -65,9 +70,9 @@ export async function streamCall(path: string, payload: unknown, onEvent: (event
     throw new ApiError(UNREACHABLE, 0)
   })
   if (!res.ok || !res.body) {
-    const body = (await res.json().catch(() => null)) as Partial<ApiResponse<unknown>> | null
+    const body = (await res.json().catch(() => null)) as ErrorBody
     if (res.status === 401) session.expire()
-    throw new ApiError(body?.message ?? "Something went wrong. Try again.", res.status, body?.errors ?? [])
+    throw failed(res.status, body)
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ""

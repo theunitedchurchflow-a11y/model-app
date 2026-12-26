@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import type { z, ZodTypeAny } from "zod";
+import type { Permission } from "../../config/permissions";
 import { AppError } from "../errors/AppError";
 
 /** The signed-in person. Every query is scoped by `id`. */
@@ -7,6 +8,7 @@ export interface Actor {
   id: string;
   email: string;
   name: string;
+  permissions: readonly Permission[];
 }
 
 /** Validated input for this route's schema. Throws if the route forgot `validate(schema)`. */

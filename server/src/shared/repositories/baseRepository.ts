@@ -12,6 +12,11 @@ export function runInTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
 export abstract class BaseRepository<T extends ObjectLiteral> {
   protected constructor(private readonly entity: EntityTarget<T>) {}
 
+  /** `schema.table`, for the few queries written as SQL. */
+  protected get table(): string {
+    return this.repo().metadata.tablePath;
+  }
+
   protected repo(tx?: Tx): Repository<T> {
     return tx ? tx.getRepository(this.entity) : AppDataSource.getRepository(this.entity);
   }

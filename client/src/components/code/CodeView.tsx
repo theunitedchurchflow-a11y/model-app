@@ -1,6 +1,6 @@
 import { Download, FolderDown } from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
-import { CODE_TARGETS, codeText, generateCode, TARGET_LABEL, type CodeTarget } from "../../engine/codegen"
+import { CODE_TARGETS, codeText, filePath, generateCode, TARGET_LABEL, type CodeTarget } from "../../engine/codegen"
 import { titleOf } from "../../engine/model"
 import type { ProjectDoc } from "../../engine/types"
 import { cn } from "../../utils/cn"
@@ -12,6 +12,7 @@ import { Select } from "../shared/Field"
 import { Tabs } from "../shared/Navigation"
 import { CopyButton } from "../shared/SqlBlock"
 import { EmptyState, Skeleton } from "../shared/States"
+import { FileList } from "./FileList"
 
 const CodeEditor = lazy(() => import("./CodeEditor"))
 const TARGET_KEY = "rdb-code-target"
@@ -31,6 +32,7 @@ function useCodeTarget(): [CodeTarget, (t: CodeTarget) => void] {
 
 interface CodeViewProps {
   doc: ProjectDoc
+  onChange: (change: (doc: ProjectDoc) => ProjectDoc) => void
   projectName: string
   /** Code for one relationship, or for everything. */
   relationshipId: string | null
@@ -38,7 +40,7 @@ interface CodeViewProps {
   className?: string
 }
 
-export function CodeView({ doc, projectName, relationshipId, onRelationship, className }: CodeViewProps) {
+export function CodeView({ doc, onChange, projectName, relationshipId, onRelationship, className }: CodeViewProps) {
   const [target, setTarget] = useCodeTarget()
   const [chosen, setChosen] = useState<string | null>(null)
   const [line, setLine] = useState<number | null>(null)
@@ -97,33 +99,20 @@ export function CodeView({ doc, projectName, relationshipId, onRelationship, cla
           <IconButton
             label="Download all files"
             data-cy="download-all"
-            onClick={() => saveFile(zip(files.map((f) => ({ name: f.name, text: `${codeText(f)}\n` }))), `${fileName(projectName)}-${target}.zip`)}
+            onClick={() => saveFile(zip(files.map((f) => ({ name: filePath(f), text: `${codeText(f)}\n` }))), `${fileName(projectName)}-${target}.zip`)}
           >
             <FolderDown />
           </IconButton>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <nav
-          aria-label="Files"
-          className="scroll-slim flex shrink-0 gap-0.5 overflow-x-auto border-b bg-surface p-2 lg:w-44 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r"
-        >
-          {files.map((f) => (
-            <button
-              key={f.name}
-              type="button"
-              data-cy={`file-${f.name}`}
-              aria-current={f === file}
-              onClick={() => open(f.name)}
-              className={cn(
-                "shrink-0 truncate rounded-md px-2 py-1 text-left font-mono text-[12.5px] text-fg-muted hover:bg-hover hover:text-fg",
-                f === file && "bg-subtle font-medium text-fg",
-              )}
-            >
-              {f.name}
-            </button>
-          ))}
-        </nav>
+        <FileList
+          files={files}
+          current={file}
+          onOpen={open}
+          onChange={onChange}
+          className="shrink-0 border-b max-lg:max-h-48 lg:w-56 lg:border-b-0 lg:border-r"
+        />
         <div className="min-h-64 min-w-0 flex-[1.6] bg-surface">
           <Suspense fallback={<EditorSkeleton />}>
             <CodeEditor value={text} language={file.language} label={`${file.name}, read only`} notedLines={noted} activeLine={line} onLine={pick} />

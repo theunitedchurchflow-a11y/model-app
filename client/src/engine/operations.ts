@@ -1,3 +1,4 @@
+import { moveFile } from "./folders"
 import { entityById, foreignKeysOf, isForeignKey, isManyToMany, newId, primaryKey } from "./model"
 import { sameName } from "./naming"
 import type { Attribute, Cell, Entity, ProjectDoc, Relationship } from "./types"
@@ -43,7 +44,11 @@ export function removeEntity(doc: ProjectDoc, id: string): ProjectDoc {
   const { [id]: _rows, ...records } = doc.records
   const { [id]: _position, ...positions } = doc.positions
   const gone = doc.relationships.filter((r) => (isForeignKey(r) ? r.principalId === id || r.dependentId === id : r.leftId === id || r.rightId === id))
-  const next = { ...doc, entities: doc.entities.filter((e) => e.id !== id), records, positions, collapsed: doc.collapsed.filter((c) => c !== id) }
+  const next = moveFile(
+    { ...doc, entities: doc.entities.filter((e) => e.id !== id), records, positions, collapsed: doc.collapsed.filter((c) => c !== id) },
+    id,
+    null,
+  )
   return gone.reduce((d, r) => dropRelationship(d, r.id), next)
 }
 

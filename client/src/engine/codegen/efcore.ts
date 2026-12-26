@@ -6,6 +6,7 @@ import {
   deleteEffect,
   editableColumns,
   exampleValue,
+  hexOf,
   moveTarget,
   clashNote,
   linksFrom,
@@ -31,6 +32,7 @@ const TYPES: Record<Attribute["type"], string> = {
   date: "DateOnly",
   datetime: "DateTime",
   json: "string",
+  binary: "byte[]",
 }
 
 /** A C# member may not share its class's name. */
@@ -79,7 +81,7 @@ function entityClass(scope: Scope, entity: Entity): CodeFile {
     if (a.type === "string") code.add(`    [MaxLength(${a.length ?? 255})]`)
     if (a.type === "decimal") code.add("    [Precision(12, 2)]")
     const link = from.find((l) => l.pairs.some((p) => p.fk.id === a.id))
-    const start = isText(a) && !a.nullable ? " = string.Empty;" : ""
+    const start = a.nullable ? "" : isText(a) ? " = string.Empty;" : a.type === "binary" ? " = [];" : ""
     code.add(
       `    public ${TYPES[a.type]}${a.nullable ? "?" : ""} ${prop(entity, a)} { get; set; }${start}`,
       link
@@ -123,7 +125,7 @@ function entityClass(scope: Scope, entity: Entity): CodeFile {
   }
   while (code.lines.at(-1)?.text === "") code.lines.pop()
   if (code.lines.some((x) => x.text.includes("[Precision")) && !usesEf) code.lines.splice(2, 0, { text: "using Microsoft.EntityFrameworkCore;" })
-  return code.add("}").file(`${cls(entity)}.cs`, "csharp", `The ${cls(entity)} entity, configured with data annotations.`)
+  return { ...code.add("}").file(`${cls(entity)}.cs`, "csharp", `The ${cls(entity)} entity, configured with data annotations.`), modelId: entity.id }
 }
 
 const DELETE = { cascade: "Cascade", restrict: "Restrict", "set-null": "SetNull" } as const
@@ -214,6 +216,8 @@ function csValue(a: Attribute, value: Cell): string {
       return `DateOnly.Parse("${text}")`
     case "datetime":
       return `DateTime.Parse("${text}")`
+    case "binary":
+      return `Convert.FromHexString("${hexOf(value)}")`
     case "int":
     case "float":
     case "boolean":

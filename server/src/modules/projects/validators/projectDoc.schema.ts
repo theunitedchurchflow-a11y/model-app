@@ -13,7 +13,7 @@ const cell = z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]);
 const attribute = z.object({
   id,
   name,
-  type: z.enum(["int", "bigint", "uuid", "string", "text", "decimal", "float", "boolean", "date", "datetime", "json"]),
+  type: z.enum(["int", "bigint", "uuid", "string", "text", "decimal", "float", "boolean", "date", "datetime", "json", "binary"]),
   length: z.number().int().positive().max(100_000).optional(),
   isPrimaryKey: z.boolean(),
   nullable: z.boolean(),
@@ -56,4 +56,5 @@ export const projectDocSchema = z.object({
   positions: z.record(id, z.object({ x: z.number().finite(), y: z.number().finite() })),
   collapsed: z.array(id),
   dismissed: z.array(z.string().max(300)).max(1000),
+  folders: z.record(z.string().max(200), z.string().max(200)).optional(),
 });

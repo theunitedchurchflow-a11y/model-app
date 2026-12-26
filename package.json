@@ -16,6 +16,7 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint . --max-warnings 0",
+    "test": "npm --workspace server run test && npm --workspace client run test",
     "format": "prettier --write \"{client,server}/src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"{client,server}/src/**/*.{ts,tsx,css}\""
   },

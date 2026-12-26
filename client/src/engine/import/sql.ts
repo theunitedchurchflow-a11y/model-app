@@ -30,6 +30,7 @@ const TYPES: [RegExp, DataType][] = [
   [/^date$/, "date"],
   [/^(timestamp|timestamptz|datetime|datetime2|datetimeoffset|smalldatetime|time)$/, "datetime"],
   [/^(json|jsonb)$/, "json"],
+  [/^(bytea|binary|varbinary|blob|tinyblob|mediumblob|longblob|image|rowversion)$/, "binary"],
 ]
 
 /** Walks a token list. Every read is bounds-safe, so half-written SQL cannot throw. */

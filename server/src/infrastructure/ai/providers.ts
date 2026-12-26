@@ -1,11 +1,11 @@
-import { env } from "../../config/env";
-import type { AiProvider } from "./aiProvider";
-import { AnthropicProvider } from "./anthropicProvider";
+import type { AiProvider, AiProviderId } from "./aiProvider";
+import { anthropicProvider } from "./anthropicProvider";
+import { geminiProvider } from "./geminiProvider";
+import { ollamaProvider } from "./ollamaProvider";
+import { openaiProvider } from "./openaiProvider";
 
-let provider: AiProvider | null | undefined;
+const providers: Record<AiProviderId, AiProvider> = { anthropic: anthropicProvider, openai: openaiProvider, gemini: geminiProvider, ollama: ollamaProvider };
 
-/** The configured provider, or null when no key is set. The app works fully without one. */
-export function resolveProvider(): AiProvider | null {
-  if (provider === undefined) provider = env.ai.anthropicKey ? new AnthropicProvider(env.ai.anthropicKey, env.ai.model, env.ai.timeoutMs) : null;
-  return provider;
-}
+/** Services take one of these in their constructor, so that a test can pass a fake vendor. */
+export type AiProviderResolver = (id: AiProviderId) => AiProvider;
+export const providerFor: AiProviderResolver = (id) => providers[id];

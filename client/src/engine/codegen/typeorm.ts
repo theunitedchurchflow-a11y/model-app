@@ -6,6 +6,7 @@ import {
   deleteEffect,
   editableColumns,
   exampleValue,
+  hexOf,
   moveTarget,
   clashNote,
   isGenerated,
@@ -31,6 +32,7 @@ const COLUMN: Record<Attribute["type"], { db: string; ts: string }> = {
   date: { db: "date", ts: "string" },
   datetime: { db: "timestamp", ts: "Date" },
   json: { db: "jsonb", ts: "Record<string, unknown>" },
+  binary: { db: "bytea", ts: "Buffer" },
 }
 const DELETE = { cascade: "CASCADE", restrict: "RESTRICT", "set-null": "SET NULL" } as const
 
@@ -134,7 +136,7 @@ function entityClass(scope: Scope, entity: Entity): CodeFile {
     )
   code.add("@Entity()", "Maps this class to a table.").add(`export class ${cls(entity)} {`)
   code.lines.push(...body.lines)
-  return code.add("}").file(`${cls(entity)}.ts`, "typescript", `The ${cls(entity)} entity.`)
+  return { ...code.add("}").file(`${cls(entity)}.ts`, "typescript", `The ${cls(entity)} entity.`), modelId: entity.id }
 }
 
 function migration(scope: Scope): CodeFile {
@@ -153,6 +155,7 @@ function tsValue(a: Attribute, value: Cell): string {
   if (value === null) return "null"
   if (a.type === "datetime") return `new Date(${JSON.stringify(value)})`
   if (a.type === "json") return "{}"
+  if (a.type === "binary") return `Buffer.from("${hexOf(value)}", "hex")`
   if (COLUMN[a.type].ts === "string") return JSON.stringify(String(value))
   return String(value)
 }

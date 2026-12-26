@@ -5,7 +5,7 @@
  * the column. Likewise "required" is read from the column's nullability and "one" from its uniqueness, so the
  * diagram, the code, the SQL and the explanations cannot disagree about the same fact.
  */
-export const DATA_TYPES = ["int", "bigint", "uuid", "string", "text", "decimal", "float", "boolean", "date", "datetime", "json"] as const
+export const DATA_TYPES = ["int", "bigint", "uuid", "string", "text", "decimal", "float", "boolean", "date", "datetime", "json", "binary"] as const
 export type DataType = (typeof DATA_TYPES)[number]
 
 export interface Attribute {
@@ -76,6 +76,8 @@ export interface ProjectDoc {
   collapsed: string[]
   /** Keys of suggestions the learner turned down, so they are not offered again. */
   dismissed: string[]
+  /** The folder of each generated file, such as `Domain/Users`: by model id, or by `target/name` for the other files. */
+  folders?: Record<string, string>
 }
 
 export type RelationshipType = "one-to-one" | "one-to-many" | "many-to-one" | "many-to-many"

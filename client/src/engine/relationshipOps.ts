@@ -1,7 +1,7 @@
 import { attributeById, entityById, foreignKeysOf, isForeignKey, isManyToMany, isUniqueSet, newId, primaryKey, relationshipById, resolveColumns } from "./model"
 import { inStyle, pascal, sameName, styleOf } from "./naming"
 import { addAttribute, addEntity, column, dropRelationship, freeName, newEntity, updateAttribute, updateEntity } from "./operations"
-import type { Attribute, ColumnPair, DeleteRule, Entity, ForeignKeyRelationship, ManyToManyRelationship, ProjectDoc, RelationshipType } from "./types"
+import type { Attribute, ColumnPair, DataType, DeleteRule, Entity, ForeignKeyRelationship, ManyToManyRelationship, ProjectDoc, RelationshipType } from "./types"
 
 export interface ConnectOptions {
   /** Read left to right: "Department one-to-many Employee". */
@@ -71,12 +71,12 @@ export function createForeignKeyColumns(
   return { doc: next, columns }
 }
 
-export function ensurePrimaryKey(doc: ProjectDoc, entityId: string): ProjectDoc {
+export function ensurePrimaryKey(doc: ProjectDoc, entityId: string, type: DataType = "int"): ProjectDoc {
   const entity = entityById(doc, entityId)
   if (!entity || primaryKey(entity).length > 0) return doc
   const existing = entity.attributes.find((a) => sameName(a.name, "id") || sameName(a.name, `${entity.name}Id`))
   if (existing) return updateAttribute(doc, entityId, existing.id, { isPrimaryKey: true, nullable: false })
-  const id = column(inStyle("Id", styleOf(entity)), "int", { isPrimaryKey: true })
+  const id = column(inStyle("Id", styleOf(entity)), type, { isPrimaryKey: true })
   return updateEntity(doc, entityId, (e) => ({ ...e, attributes: [id, ...e.attributes] }))
 }
 

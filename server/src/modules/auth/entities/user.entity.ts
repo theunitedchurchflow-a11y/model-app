@@ -14,4 +14,8 @@ export class User extends BaseEntity {
   /** scrypt hash with its own salt and cost. Never selected by default, never sent to a client. */
   @Column({ name: "password_hash", type: "varchar", length: 255, select: false })
   passwordHash?: string;
+
+  /** Set only by `npm run admin:grant`. Emails are not verified here, so an address proves nothing. */
+  @Column({ name: "is_admin", type: "boolean", default: false })
+  isAdmin: boolean;
 }

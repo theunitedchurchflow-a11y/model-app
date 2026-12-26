@@ -122,5 +122,6 @@ function typeOf(s: JsonSchema): DataType {
   if (s.format === "uuid") return "uuid"
   if (s.format === "date") return "date"
   if (s.format === "date-time") return "datetime"
+  if (s.format === "binary" || s.format === "byte") return "binary"
   return "string"
 }

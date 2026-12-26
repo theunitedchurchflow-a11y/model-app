@@ -1,9 +1,11 @@
 import type { ProjectDoc } from "../engine/types"
 
+export type Permission = "ai.use" | "ai.ownkey" | "ai.managekeys" | "ai.managecredits"
 export interface User {
   id: string
   email: string
   name: string
+  permissions: Permission[]
 }
 export interface Session {
   token: string
@@ -34,9 +36,4 @@ export interface LessonProgress {
   quizScore: number | null
   quizTotal: number | null
   completedAt: string | null
-}
-export type AiTopic = "relationship" | "model" | "lesson"
-export interface AiMessage {
-  role: "user" | "assistant"
-  content: string
 }

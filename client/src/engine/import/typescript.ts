@@ -1,7 +1,8 @@
 import { camel, sameName } from "../naming"
 import type { Attribute, DataType } from "../types"
-import { markConventionalKey, rawColumn, type RawEntity, type RawModel } from "./raw"
-import { balanced, deleteRule, stripComments } from "./source"
+import { isBaseName, isOnlyABase, missingKeys, onlyOnce, withInherited, type TypeSource } from "./inherit"
+import { markConventionalKey, rawColumn, skippedColumns, type RawEntity, type RawModel } from "./raw"
+import { balanced, deleteRule, enumNames, stripComments } from "./source"
 
 const TS_TYPES: Record<string, DataType> = {
   number: "int",
@@ -9,6 +10,8 @@ const TS_TYPES: Record<string, DataType> = {
   string: "string",
   boolean: "boolean",
   Date: "datetime",
+  Buffer: "binary",
+  Uint8Array: "binary",
   Decimal: "decimal",
   object: "json",
   any: "json",
@@ -27,6 +30,7 @@ const COLUMN_TYPES: [RegExp, DataType][] = [
   [/^date$/, "date"],
   [/^(timestamp|timestamptz|datetime|datetime2|time|timestamp .*)$/, "datetime"],
   [/^(json|jsonb|simple-json)$/, "json"],
+  [/^(bytea|binary|varbinary|blob|tinyblob|mediumblob|longblob|image)$/, "binary"],
 ]
 
 interface Member {
@@ -45,27 +49,33 @@ interface Reference {
 
 /** Reads TypeORM entities, and plain interfaces or classes where property names carry the meaning. */
 export function parseTypescript(source: string): RawModel {
-  const text = stripComments(source)
-  const blocks = findBlocks(text)
-  const names = new Set(blocks.map((b) => b.name))
-  const enums = new Set([...text.matchAll(/\benum\s+(\w+)/g)].map((m) => m[1]))
+  const text = stripComments(source).replace(/^[ \t]*import\b[^;]*?\bfrom\s*["'][^"'\n]+["'];?/gm, "")
+  const blocks = onlyOnce(findBlocks(text))
+  const tables = blocks.filter((b) => b.isTable && !isOnlyABase(b, blocks))
+  const names = new Set(tables.map((b) => b.name))
+  const enums = enumNames(text)
   const model: RawModel = { entities: [], links: [], manyToMany: [], warnings: [] }
   const references: Reference[] = []
+  const keys = missingKeys("id", TS_TYPES)
+  const skipped = skippedColumns()
 
-  for (const block of blocks) {
+  for (const block of tables) {
     const entity: RawEntity = { name: block.name, attributes: [], uniqueGroups: [] }
-    for (const member of findMembers(block.body)) {
+    const { members, missing } = withInherited(block, blocks, findMembers)
+    for (const member of members) {
       const relation = member.decorators.find((d) => /^(ManyToOne|OneToMany|OneToOne|ManyToMany)$/.test(d.name))
       const bare = member.type.replace(/\s*\|\s*(null|undefined)\b/g, "").trim()
       const list = /^(?:Array|Relation|ReadonlyArray|Set|Collection)<\s*(\w+)(?:\[\])?\s*>$/.exec(bare) ?? /^(\w+)\[\]$/.exec(bare)
       const target = relation ? (/=>\s*(\w+)/.exec(relation.args)?.[1] ?? list?.[1] ?? bare) : (list?.[1] ?? bare)
       if (relation || names.has(target)) {
+        // A base that is a table of its own keeps its relationships; only its columns are repeated.
+        if (member.owner !== block.name && names.has(member.owner)) continue
         references.push({ owner: block.name, member, target, many: relation ? /ToMany$/.test(relation.name) : list !== null })
         continue
       }
       const attribute = toAttribute(member, bare, enums)
       if (attribute) entity.attributes.push(attribute)
-      else model.warnings.push(`${block.name}.${member.name} has the type ${member.type}, which is not a column or a known model, so it was skipped.`)
+      else skipped.add(member.type, `${block.name}.${member.name}`)
     }
     for (const m of block.decorators.matchAll(/@(?:Unique|Index)\(\s*(?:"[^"]*"\s*,\s*)?\[([^\]]+)\]\s*(,\s*\{[^}]*unique:\s*true)?/g)) {
       if (!m[0].startsWith("@Unique") && !m[2]) continue
@@ -73,8 +83,11 @@ export function parseTypescript(source: string): RawModel {
       if (columns.length === 1) entity.attributes.filter((a) => a.name === columns[0]).forEach((a) => (a.unique = true))
       else entity.uniqueGroups.push(columns)
     }
-    model.entities.push(markConventionalKey(entity))
+    const keyed = markConventionalKey(entity)
+    keys.fill(keyed, missing[0])
+    model.entities.push(keyed)
   }
+  model.warnings.push(...skipped.warnings(), ...keys.warnings())
   if (blocks.length === 0) model.warnings.push("No classes, interfaces or object types were found.")
   for (const r of references)
     if (names.has(r.target)) link(model, r, references)
@@ -82,14 +95,55 @@ export function parseTypescript(source: string): RawModel {
   return model
 }
 
-function findBlocks(text: string) {
-  const found: { name: string; decorators: string; body: string }[] = []
+interface Block extends TypeSource {
+  decorators: string
+  /** False for the helper types that stand beside marked entities. */
+  isTable: boolean
+}
+
+/** Splits at the commas that are not inside angle brackets. */
+const splitTypes = (text = "") => [...text.matchAll(/(?:[^<>,]|<(?:[^<>]|<[^<>]*>)*>)+/g)].map((m) => m[0].trim()).filter(Boolean)
+
+/** These change a type that is named beside them. They are not classes that could be pasted. */
+const UTILITY = /^(?:Omit|Pick|Partial|Required|Readonly|Record)$/
+
+function findBlocks(text: string): Block[] {
+  const found: (Omit<Block, "isTable"> & { defaults: (string | undefined)[] })[] = []
   for (const m of text.matchAll(
-    /((?:@\w+\((?:[^()]|\([^()]*\))*\)\s*)*)(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|interface|type)\s+(\w+)[^{;=]*(?:=\s*)?\{/g,
+    /((?:@\w+\((?:[^()]|\([^()]*\))*\)\s*)*)(?:export\s+)?(?:default\s+)?(abstract\s+)?(?:class|interface|type)\s+(\w+)\s*(?:<((?:[^<>{;]|<[^<>]*>)*)>)?([^{;=]*)(?:=\s*)?\{/g,
   )) {
-    found.push({ name: m[2], decorators: m[1], body: balanced(text, m.index + m[0].length - 1).body })
+    const generics = splitTypes(m[4])
+    // What a class `implements` gives it no properties, and `extends PartialType(User)` calls a function.
+    const parents = /\bextends\b([^(]*)$/.exec(m[5].split(/\bimplements\b/)[0])?.[1]
+    found.push({
+      name: m[3],
+      decorators: m[1],
+      body: balanced(text, m.index + m[0].length - 1).body,
+      generics: generics.map((g) => /^\w+/.exec(g)?.[0] ?? g),
+      defaults: generics.map((g) => /=\s*([^>].*)$/.exec(g)?.[1]),
+      bases: splitTypes(parents).flatMap((b) => {
+        const [, name, args] = /^(?:\w+\.)*(\w+)\s*(?:<([\s\S]*)>)?$/.exec(b) ?? []
+        return name && !UTILITY.test(name) ? [{ name, args: splitTypes(args) }] : []
+      }),
+      shared: Boolean(m[2]) || generics.length > 0 || isBaseName(m[3]),
+    })
   }
-  return found
+  const schemas = new Set([...text.matchAll(/\bEntitySchema<\s*(\w+)/g)].map((m) => m[1]))
+  const isEntity = (b: { name: string; decorators: string }) => /@(?:Child)?Entity\(/.test(b.decorators) || schemas.has(b.name)
+  const decorated = found.some(isEntity)
+  /** A relationship may lead to a class that was pasted without its `@Entity`. */
+  const related = new Set([...text.matchAll(/@\w+To(?:One|Many)\([^=)]*\)?\s*=>\s*(\w+)/g)].map((m) => m[1]))
+  return found.map((b) => ({
+    ...b,
+    isTable: !decorated || isEntity(b) || related.has(b.name),
+    // Where tables are marked with `@Entity`, a class without it is not one.
+    shared: decorated ? !isEntity(b) : b.shared,
+    // `extends Base` may leave out type arguments that have a default.
+    bases: b.bases.map((base) => {
+      const parent = found.find((x) => x.name === base.name)
+      return parent ? { ...base, args: parent.generics.map((g, i) => base.args[i] ?? parent.defaults[i] ?? g) } : base
+    }),
+  }))
 }
 
 function findMembers(body: string): Member[] {
@@ -115,7 +169,7 @@ function findMembers(body: string): Member[] {
       }
       continue
     }
-    const property = /^(?:(?:public|private|protected|readonly|declare)\s+)*["']?(\w+)["']?\s*([?!])?\s*:\s*([^;,\n={]+(?:\{[^}]*\})?)/.exec(rest)
+    const property = /^(?:(?:public|private|protected|readonly|declare|override)\s+)*["']?(\w+)["']?\s*([?!])?\s*:\s*([^;,\n={]+(?:\{[^}]*\})?)/.exec(rest)
     if (property) {
       members.push({ name: property[1], type: property[3].trim(), optional: property[2] === "?" || /\|\s*(null|undefined)/.test(property[3]), decorators })
       decorators = []

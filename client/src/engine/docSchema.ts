@@ -45,4 +45,5 @@ export const projectDocSchema = z.object({
   positions: z.record(z.object({ x: z.number(), y: z.number() })),
   collapsed: z.array(id),
   dismissed: z.array(z.string()),
+  folders: z.record(z.string()).optional(),
 })

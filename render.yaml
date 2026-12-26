@@ -28,6 +28,6 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
-      # Optional: turns on the AI tutor.
-      - key: ANTHROPIC_API_KEY
-        sync: false
+      # Encrypts the saved AI keys. Render makes it once and keeps it. Changing it makes every saved key unreadable.
+      - key: AI_KEYS_SECRET
+        generateValue: true

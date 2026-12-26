@@ -93,6 +93,8 @@ function rawValue(entity: Entity, attribute: Attribute, i: number, random: Rando
       return `2026-${pad(between(random, 1, 12))}-${pad(between(random, 1, 28))} ${pad(between(random, 8, 17))}:${pick(random, ["00", "15", "30", "45"])}`
     case "json":
       return '{"note":"sample"}'
+    case "binary":
+      return `\\x89504e47${(i % 256).toString(16).padStart(2, "0")}` // how a PNG picture starts
     case "uuid":
       return readableUuid(0, i)
     default:

@@ -1,4 +1,5 @@
 import type { MigrationInterface, QueryRunner } from "typeorm";
+import { schemaOf } from "./schemaOf";
 
 /** Every table is schema-qualified: this database is shared, and nothing here may touch another application's tables. */
 export class InitialSchema1766700000000 implements MigrationInterface {
@@ -65,10 +66,4 @@ export class InitialSchema1766700000000 implements MigrationInterface {
     const s = schemaOf(queryRunner);
     for (const table of ["lesson_progress", "projects", "sessions", "users"]) await queryRunner.query(`DROP TABLE ${s}."${table}"`);
   }
-}
-
-function schemaOf(queryRunner: QueryRunner): string {
-  const { schema } = queryRunner.connection.options as { schema?: string };
-  if (!schema || schema === "public") throw new Error("RelateDB migrations need their own schema");
-  return `"${schema}"`;
 }

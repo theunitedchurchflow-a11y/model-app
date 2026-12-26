@@ -9,7 +9,7 @@ import { buttonClass } from "../../components/shared/Button"
 import { EmptyState } from "../../components/shared/States"
 import { AskTutor } from "../../components/teach/AskTutor"
 import { LESSONS, type Lesson } from "../../content/lessons"
-import { useAiStatus } from "../../hooks/useAsk"
+import { useAiStatus } from "../../hooks/useAi"
 import { useProgress } from "../../hooks/useProgress"
 
 export default function LessonPage() {
@@ -32,7 +32,7 @@ export default function LessonPage() {
 
 function LessonView({ lesson, index }: { lesson: Lesson; index: number }) {
   const { byLesson, save } = useProgress()
-  const ai = useAiStatus()
+  const ai = useAiStatus("tutor")
   const saved = byLesson.get(lesson.id)
   const top = useRef<HTMLHeadingElement>(null)
   // What this visit has achieved, so that two quick results cannot overwrite each other.

@@ -1,6 +1,6 @@
 import { LessThan, Not } from "typeorm";
 import { BaseRepository, type Tx } from "../../../shared/repositories/baseRepository";
-import type { UserDTO } from "../dto/auth.dto";
+import type { AccountRow } from "../dto/auth.dto";
 import { Session } from "../entities/session.entity";
 import { User } from "../entities/user.entity";
 
@@ -15,13 +15,13 @@ export class SessionRepository extends BaseRepository<Session> {
   }
 
   /** Unique index: sessions(token_hash). */
-  async findUser(tokenHash: string): Promise<UserDTO | null> {
+  async findUser(tokenHash: string): Promise<AccountRow | null> {
     const row = await this.repo()
       .createQueryBuilder("s")
       .innerJoin(User, "u", "u.id = s.userId AND u.deletedAt IS NULL")
-      .select(["u.id AS id", "u.email AS email", "u.name AS name"])
+      .select(["u.id AS id", "u.email AS email", "u.name AS name", 'u.isAdmin AS "isAdmin"'])
       .where("s.tokenHash = :tokenHash AND s.expiresAt > now()", { tokenHash })
-      .getRawOne<UserDTO>();
+      .getRawOne<AccountRow>();
     return row ?? null;
   }
 

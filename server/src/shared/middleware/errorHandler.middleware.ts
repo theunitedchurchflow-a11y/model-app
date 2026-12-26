@@ -18,9 +18,9 @@ export function globalErrorHandler(err: unknown, req: Request, res: Response, ne
   const e = err as { type?: string; code?: string; driverError?: { code?: string } };
   const code = e.driverError?.code ?? e.code;
 
-  if (err instanceof AppError) return void send(err.statusCode, err.message, err.errors);
+  if (err instanceof AppError) return void res.status(err.statusCode).json(ApiResponse.error(err.message, err.statusCode, err.errors, err.data));
   if (e.type === "entity.parse.failed") return void send(400, "Malformed JSON body");
-  if (e.type === "entity.too.large") return void send(413, "This project is too large to save");
+  if (e.type === "entity.too.large") return void send(413, "This is too large for the server to accept");
   if (code === "23505") return void send(409, "This record already exists");
   if (code === "23503") return void send(422, "A referenced record does not exist");
   if (code && UNAVAILABLE.has(code)) {

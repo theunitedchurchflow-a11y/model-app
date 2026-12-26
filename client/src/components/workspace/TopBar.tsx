@@ -6,6 +6,7 @@ import { useWorkspace, type SaveState, type WorkspaceView } from "../../stores/w
 import { cn } from "../../utils/cn"
 import { IconButton } from "../shared/Button"
 import { Logo } from "../shared/Display"
+import { AiTokenIndicator } from "../ai/AiTokenIndicator"
 import { AccountMenu, ThemeToggle } from "../shared/Layout"
 import { PromptDialog } from "../shared/Modal"
 import { Tabs } from "../shared/Navigation"
@@ -81,6 +82,9 @@ export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
           <Redo2 />
         </IconButton>
         <ExportMenu />
+        <span className="max-xl:hidden">
+          <AiTokenIndicator />
+        </span>
         <span className="ml-1 flex max-sm:hidden">
           <ThemeToggle />
         </span>

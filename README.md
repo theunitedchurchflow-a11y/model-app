@@ -21,12 +21,27 @@ The database may be shared with another application. RelateDB keeps everything i
 | `npm run dev` | API and client together |
 | `npm run typecheck` | TypeScript, both workspaces |
 | `npm run lint` | ESLint, no warnings allowed |
+| `npm test` | Vitest, both workspaces. It uses no database and no AI provider |
 | `npm run format` | Prettier |
 | `npm run build` | Production builds |
 
+## Switch on AI
+
+AI is optional. It answers questions, drafts models from a description or a picture, and reviews a design. Provider keys are entered in the app, never in `.env`.
+
+1. Set `AI_KEYS_SECRET` in `server/.env` to at least 32 random characters. It encrypts the saved keys, so keep it: with another secret they cannot be read.
+2. Run `npm --workspace server run migration:run`, then restart the API.
+3. Sign up in the app, then make that account an admin: `npm --workspace server run admin:grant -- you@example.com`. Reload the page.
+4. Open **AI settings** in the account menu. Under **For everyone**, add a key from Anthropic, OpenAI, Google or Ollama.
+5. Give people tokens under **For everyone**. Every account starts with none, because anyone can sign up and the key is billed to you.
+
+Anyone can also add a key of their own under **For you**. It is used instead of the shared one, and no tokens are counted.
+
+`npm --workspace server run admin:revoke -- you@example.com` takes the admin role away.
+
 ## Deploy
 
-**API on Render.** Create a Blueprint from this repository. `render.yaml` describes the service. Render asks for `DATABASE_URL` and `CORS_ORIGINS` (the address of the client, for example `https://your-app.vercel.app`). `ANTHROPIC_API_KEY` is optional.
+**API on Render.** Create a Blueprint from this repository. `render.yaml` describes the service. Render asks for `DATABASE_URL` and `CORS_ORIGINS` (the address of the client, for example `https://your-app.vercel.app`). It creates `AI_KEYS_SECRET` itself. Every deploy runs the pending migrations before the API starts.
 
 **Client on Vercel.** Import the repository, set the root directory to `client`, and set `VITE_API_URL` to the API address with its prefix, for example `https://relatedb-api.onrender.com/api/v1`.
 

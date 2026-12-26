@@ -29,6 +29,10 @@ export function Modal({ open, onClose, title, description, size = "sm", footer, 
               e.preventDefault()
               if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus()
             }}
+            // In a search box that holds something, Escape empties the box. The next one closes the dialog.
+            onEscapeKeyDown={(e) => {
+              if (e.target instanceof HTMLInputElement && e.target.dataset.search && e.target.value) e.preventDefault()
+            }}
             className={cn(
               "pointer-events-auto flex max-h-[92dvh] w-full animate-pop flex-col rounded-t-xl border bg-surface shadow-pop focus:outline-none sm:max-h-[88dvh] sm:rounded-xl",
               WIDTH[size],

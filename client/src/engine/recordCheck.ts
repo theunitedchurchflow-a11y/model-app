@@ -23,6 +23,7 @@ const TYPE_CHECK: Partial<Record<Attribute["type"], { ok: (v: Cell) => boolean; 
     ok: (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.replace(" ", "T"))),
     expected: "a date and time such as 2026-03-14 09:30",
   },
+  binary: { ok: (v) => typeof v === "string" && /^\\x(?:[0-9a-f]{2})*$/i.test(v), expected: "bytes written as \\x89504e47" },
 }
 
 /** Everything a real database would refuse about a table's rows. */

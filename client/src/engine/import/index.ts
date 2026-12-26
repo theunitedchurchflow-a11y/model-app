@@ -1,5 +1,6 @@
 import type { ProjectDoc } from "../types"
 import { parseCsharp } from "./csharp"
+import { placeInFolders } from "./files"
 import { parseJsonSchema, parseProjectExport } from "./jsonSchema"
 import { buildDoc, type ImportResult } from "./raw"
 import { parseSql } from "./sql"
@@ -38,7 +39,8 @@ export function importModels(source: string, format: ImportFormat, base: Project
         warnings: base.entities.length > 0 ? ["This project was added beside the models you already have."] : [],
       }
   }
-  return buildDoc(PARSERS[format](source), base)
+  const raw = PARSERS[format](source)
+  return buildDoc({ ...raw, entities: placeInFolders(source, raw.entities) }, base)
 }
 
 function mergeProject(base: ProjectDoc, added: ProjectDoc): ProjectDoc {
@@ -60,5 +62,6 @@ function mergeProject(base: ProjectDoc, added: ProjectDoc): ProjectDoc {
     positions: { ...base.positions, ...rekey(fresh.positions) },
     collapsed: [...base.collapsed, ...fresh.collapsed],
     dismissed: [...base.dismissed, ...fresh.dismissed],
+    folders: { ...base.folders, ...rekey(fresh.folders ?? {}) },
   }
 }

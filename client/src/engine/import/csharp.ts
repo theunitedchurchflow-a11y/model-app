@@ -1,7 +1,8 @@
 import { sameName, stripId } from "../naming"
 import type { DataType } from "../types"
-import { markConventionalKey, rawColumn, type RawEntity, type RawModel } from "./raw"
-import { balanced, stripComments } from "./source"
+import { isBaseName, isOnlyABase, missingKeys, onlyOnce, withInherited, type TypeSource } from "./inherit"
+import { markConventionalKey, rawColumn, skippedColumns, type RawEntity, type RawModel } from "./raw"
+import { balanced, enumNames, stripComments } from "./source"
 
 const TYPES: Record<string, DataType> = {
   int: "int",
@@ -42,20 +43,29 @@ interface Navigation {
 /** Reads Entity Framework style classes: scalar properties become columns, class-typed ones become relationships. */
 export function parseCsharp(source: string): RawModel {
   const text = stripComments(source)
-  const classes = findClasses(text)
-  const names = new Set(classes.map((c) => c.name))
-  const enums = new Set([...text.matchAll(/\benum\s+(\w+)/g)].map((m) => m[1]))
+  const classes = onlyOnce(findClasses(text))
+  const values = new Map(classes.filter((c) => isValueObject(c, classes)).map((c) => [c.name, c]))
+  const names = new Set(classes.filter((c) => !isOnlyABase(c, classes) && !values.has(c.name)).map((c) => c.name))
+  const enums = enumNames(text)
   const model: RawModel = { entities: [], links: [], manyToMany: [], warnings: [] }
   const navigations: Navigation[] = []
+  const keys = missingKeys("Id", TYPES)
+  const skipped = skippedColumns()
+  const typeOf = (type: string, bare: string) => (/^byte\[\]\??$/.test(type) ? "binary" : enums.has(bare) ? "string" : TYPES[bare])
+  const isOptional = (p: { type: string; attributes: string }) => /\?$|^Nullable</.test(p.type) && !/\[\s*Required/.test(p.attributes)
 
   for (const c of classes) {
+    if (!names.has(c.name) || isOnlyABase(c, classes)) continue
     const entity: RawEntity = { name: c.name, attributes: [], uniqueGroups: [] }
-    for (const p of findProperties(c.body)) {
+    const { members, missing } = withInherited(c, classes, findProperties)
+    for (const p of members) {
       const collection =
         /^(?:I?Collection|I?List|IEnumerable|HashSet|ISet|I?ReadOnlyCollection|I?ReadOnlyList)<\s*(\w+)\s*>\??$/.exec(p.type) ?? /^(\w+)\[\]$/.exec(p.type)
       const bare = (collection?.[1] ?? p.type).replace(/\?$/, "").replace(/^Nullable<(\w+)>$/, "$1")
       if (/\[\s*NotMapped/.test(p.attributes)) continue
       if (names.has(bare)) {
+        // A base that is a table of its own keeps its relationships; only its columns are repeated.
+        if (p.owner !== c.name && names.has(p.owner)) continue
         const fk = /\[\s*ForeignKey\(\s*(?:nameof\((?:\w+\.)*(\w+)\)|"([^"]+)")/.exec(p.attributes)
         navigations.push({
           owner: c.name,
@@ -69,16 +79,32 @@ export function parseCsharp(source: string): RawModel {
         })
         continue
       }
-      const type = p.type === "byte[]" ? undefined : enums.has(bare) ? "string" : TYPES[bare]
+      // No table holds these on its own, so they can only be stored as JSON in a column.
+      const isBytes = /^byte\[\]\??$/.test(p.type)
+      const isPlainList = collection !== null && !isBytes && (values.has(bare) || enums.has(bare) || bare in TYPES)
+      if (isPlainList || /^I?(?:ReadOnly)?Dictionary</.test(p.type)) {
+        entity.attributes.push(rawColumn(p.name, "json", { nullable: isOptional(p) }))
+        continue
+      }
+      const value = collection ? undefined : values.get(bare)
+      if (value) {
+        // Entity Framework stores the parts of a value object in the table that uses it: `DayRate_Amount`.
+        for (const part of withInherited(value, classes, findProperties).members) {
+          const type = typeOf(part.type, part.type.replace(/\?$/, ""))
+          if (type) entity.attributes.push(rawColumn(`${p.name}_${part.name}`, type, { nullable: isOptional(p) || isOptional(part) }))
+          else if (!/\[\s*NotMapped/.test(part.attributes)) skipped.add(part.type, `${c.name}.${p.name}.${part.name}`)
+        }
+        continue
+      }
+      const type = typeOf(p.type, bare)
       if (!type) {
-        model.warnings.push(`${c.name}.${p.name} has the type ${p.type}, which is not a column or a known model, so it was skipped.`)
+        skipped.add(p.type, `${c.name}.${p.name}`)
         continue
       }
       const length = /(?:MaxLength|StringLength)\(\s*(\d+)/.exec(p.attributes)?.[1]
-      const nullable = /\?$/.test(p.type) || /^Nullable</.test(p.type)
       entity.attributes.push(
         rawColumn(p.name, type, {
-          nullable: nullable && !/\[\s*Required/.test(p.attributes),
+          nullable: isOptional(p),
           isPrimaryKey: /\[\s*Key\b/.test(p.attributes),
           ...(length && type === "string" ? { length: Number(length) } : {}),
         }),
@@ -91,8 +117,15 @@ export function parseCsharp(source: string): RawModel {
       if (columns.length === 1) entity.attributes.filter((a) => a.name === columns[0]).forEach((a) => (a.unique = true))
       else entity.uniqueGroups.push(columns)
     }
-    model.entities.push(markConventionalKey(entity))
+    const keyed = markConventionalKey(entity)
+    // By convention `IEntity<Guid>` is an interface, which gives a class no properties.
+    keys.fill(
+      keyed,
+      missing.find((b) => !/^I[A-Z]/.test(b.name)),
+    )
+    model.entities.push(keyed)
   }
+  model.warnings.push(...skipped.warnings(), ...keys.warnings())
   if (classes.length === 0) model.warnings.push("No classes were found. Paste classes such as: public class Department { public int Id { get; set; } }")
   linkNavigations(model, navigations)
   return model
@@ -100,14 +133,57 @@ export function parseCsharp(source: string): RawModel {
 
 const listNames = (text: string) => [...text.matchAll(/nameof\((?:\w+\.)*(\w+)\)|"([^"]+)"/g)].map((m) => m[1] ?? m[2])
 
-function findClasses(text: string) {
-  const found: { name: string; attributes: string; body: string }[] = []
-  for (const m of text.matchAll(/((?:\[[^\]]*\]\s*)*)(?:(?:public|internal|sealed|partial|abstract|static)\s+)*(?:class|record)\s+(\w+)[^{;(]*\{/g)) {
-    if (/DbContext/.test(m[0])) continue
-    found.push({ name: m[2], attributes: m[1], body: balanced(text, m.index + m[0].length - 1).body })
+interface ClassSource extends TypeSource {
+  attributes: string
+  /** A struct, or a class that takes its values on its first line: `class Money(decimal amount)`. */
+  isCompact: boolean
+}
+
+/**
+ * Has no key and no table of its own: `[Owned] class Money`, `class Money : ValueObject`, or a compact class without a key that
+ * another class has as a property.
+ */
+function isValueObject(c: ClassSource, all: ClassSource[]): boolean {
+  if (/\[\s*Owned\b/.test(c.attributes) || c.bases.some((b) => b.name === "ValueObject")) return true
+  if (!c.isCompact || c.bases.some((b) => !/^I[A-Z]/.test(b.name))) return false
+  const hasKey = findProperties(c.body).some((p) => /\[\s*Key\b/.test(p.attributes) || sameName(p.name, "Id") || sameName(p.name, `${c.name}Id`))
+  return !hasKey && all.some((o) => o !== c && findProperties(o.body).some((p) => new RegExp(`\\b${c.name}\\b`).test(p.type)))
+}
+
+const splitTypes = (text = "") =>
+  text
+    .split(",")
+    .map((t) => t.trim().replace(/^System\./, ""))
+    .filter(Boolean)
+
+function findClasses(text: string): ClassSource[] {
+  const found: ClassSource[] = []
+  const pattern =
+    /((?:\[[^\]]*\]\s*)*)((?:(?:public|internal|sealed|partial|abstract|static|readonly)\s+)*)\b(class|record(?:\s+(?:struct|class))?|struct)\s+(\w+)\s*(?:<([^>]*)>)?\s*(\((?:[^()]|\([^()]*\))*\))?([^{;]*)([{;])/g
+  for (const m of text.matchAll(pattern)) {
+    const [whole, attributes, modifiers, keyword, name, generics, parameters, rest, end] = m
+    if (/DbContext/.test(whole) || /\bstatic\b/.test(modifiers) || (end === ";" && !parameters)) continue
+    const bases = /^\s*:([\s\S]*)$/.exec(rest.split(/\bwhere\b/)[0].replace(/\([\s\S]*\)/, ""))?.[1] ?? ""
+    const own = splitTypes(generics)
+    found.push({
+      name,
+      attributes,
+      // The parameters of a record are its properties. Those of a class are not.
+      body: (keyword.startsWith("record") ? asProperties(parameters) : "") + (end === "{" ? balanced(text, m.index + whole.length - 1).body : ""),
+      isCompact: parameters !== undefined || keyword.endsWith("struct"),
+      shared: /\babstract\b/.test(modifiers) || own.length > 0 || isBaseName(name),
+      generics: own,
+      bases: [...bases.matchAll(/(?:\w+\.)*(\w+)\s*(?:<((?:[^<>]|<[^<>]*>)*)>)?/g)].map((b) => ({ name: b[1], args: splitTypes(b[2]) })),
+    })
   }
   return found
 }
+
+/** `(decimal Amount, string Currency = "EUR")` → `public decimal Amount { get; } public string Currency { get; }` */
+const asProperties = (parameters = "") =>
+  [...parameters.slice(1, -1).matchAll(/(?:^|,)\s*((?:\[[^\]]*\]\s*)*)([\w.]+(?:<[^()]*?>)?(?:\[\])?\??)\s+(\w+)\s*(?==|,|$)/g)]
+    .map((m) => `${m[1].replace(/\[\s*property\s*:/g, "[")}public ${m[2]} ${m[3]} { get; }\n`)
+    .join("")
 
 function findProperties(body: string) {
   return [...body.matchAll(/((?:\[[^\]]*\]\s*)*)public\s+(?:(?:virtual|required|override|new)\s+)*([\w.]+(?:<[^>]+>)?(?:\[\])?\??)\s+(\w+)\s*\{\s*get/g)].map(
