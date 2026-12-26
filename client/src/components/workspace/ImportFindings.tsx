@@ -26,12 +26,12 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
   const [search, setSearch] = useState("")
   const known = new Set([...base.entities.map((e) => e.id), ...base.relationships.map((r) => r.id)])
   const all = result.doc.entities.filter((e) => !known.has(e.id))
-  const searchable = all.length >= SEARCH_FROM
+  const searchable = all.length + result.updated.length >= SEARCH_FROM
   const needle = searchable ? plain(search) : ""
   /** While searching, only what is about the models with that name is shown. */
   const matches = (text: string) => plain(text).includes(needle)
   const models = all.filter((e) => matches(e.name))
-  const best = bestMatch(models, needle)
+  const best = bestMatch([...models, ...result.updated.filter((u) => matches(u.name))], needle)
   const links = result.doc.relationships.filter((r) => !known.has(r.id) && matches(titleOf(result.doc, r)))
   const questions = result.questions.filter((q) => matches(q.title) || (needle && models.some((m) => q.entityIds.includes(m.id))))
   const ask = (list: typeof questions) => (
@@ -42,7 +42,12 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
     </div>
   )
   const types = questions.filter((q) => q.kind === "column")
-  const hinted = questions.filter((q) => q.kind !== "column")
+  const removals = questions.filter((q) => q.kind === "removal")
+  const fixes = questions.filter((q) => q.kind === "fix")
+  const hinted = questions.filter((q) => !["column", "removal", "fix"].includes(q.kind))
+  const updated = result.updated.filter((u) => matches(u.name))
+  const changed = updated.filter((u) => u.changes.length > 0)
+  const same = updated.filter((u) => u.changes.length === 0).map((u) => u.name)
   const folderOf = (e: Entity) => result.doc.folders?.[e.id] ?? ""
   const folders = [...new Set(models.map(folderOf))].sort((a, b) => a.localeCompare(b))
   const warnings = result.warnings.filter(matches).map((w) => (
@@ -65,9 +70,51 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
         </div>
       )}
       {!needle && warnings}
-      <section>
-        <h3 className="mb-1.5 text-[13px] font-semibold">Models ({needle ? `${models.length} of ${all.length}` : models.length})</h3>
-        {models.length === 0 && needle && <p className="text-[13px] text-fg-muted">No model matches “{search.trim()}”.</p>}
+      {removals.length > 0 && (
+        <section>
+          <h3 className="text-[13px] font-semibold">Remove these? ({removals.length})</h3>
+          <p className="mb-2 text-[13px] text-fg-muted">They stay unless you switch them on.</p>
+          {ask(removals)}
+        </section>
+      )}
+      {changed.length > 0 && (
+        <section>
+          <h3 className="mb-1.5 text-[13px] font-semibold">Updates ({changed.length})</h3>
+          <ul className="space-y-2.5" data-cy="import-updates">
+            {changed.map((u) => (
+              <li key={u.id}>
+                <p className="font-mono font-medium">{u.name}</p>
+                <ul className="list-disc pl-5 text-[13px] text-fg-muted">
+                  {u.changes.map((c) => (
+                    <li key={c} className="break-words">
+                      {c}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {same.length > 0 && (
+        <p className="break-words text-[13px] text-fg-muted" data-cy="import-same">
+          {same.length > 6
+            ? `${same.length} models already have the columns in your code.`
+            : `${new Intl.ListFormat("en").format(same)} already ${same.length === 1 ? "has" : "have"} the columns in your code.`}
+        </p>
+      )}
+      {fixes.length > 0 && (
+        <section data-cy="import-fixes">
+          <h3 className="text-[13px] font-semibold">Fix these errors? ({fixes.length})</h3>
+          <p className="mb-2 text-[13px] text-fg-muted">Your code does not solve them. Switch on what you want fixed, then apply.</p>
+          {ask(fixes)}
+        </section>
+      )}
+      {needle && models.length + updated.length === 0 && <p className="text-[13px] text-fg-muted">No model matches “{search.trim()}”.</p>}
+      <section hidden={models.length === 0 && result.updated.length > 0}>
+        <h3 className="mb-1.5 text-[13px] font-semibold">
+          {result.updated.length > 0 ? "New models" : "Models"} ({needle ? `${models.length} of ${all.length}` : models.length})
+        </h3>
         {detailed ? (
           <ul className="space-y-2.5">
             {models.map((e) => (
@@ -136,6 +183,7 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
           </ul>
         </section>
       )}
+
       {types.length > 0 && (
         <section>
           <h3 className="text-[13px] font-semibold">Are these enums? ({types.length})</h3>

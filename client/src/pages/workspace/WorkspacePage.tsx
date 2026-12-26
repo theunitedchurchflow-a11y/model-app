@@ -1,11 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 import { CodeView } from "../../components/code/CodeView"
 import { DataPlayground } from "../../components/data/DataPlayground"
 import { QueryView } from "../../components/query/QueryView"
-import { Button, IconButton } from "../../components/shared/Button"
+import { buttonClass, IconButton } from "../../components/shared/Button"
 import { Notice } from "../../components/shared/Display"
 import { ErrorState, Skeleton, SlowNotice } from "../../components/shared/States"
 import { AddModelDialog } from "../../components/workspace/AddModelDialog"
@@ -21,11 +20,12 @@ import { physicalIds } from "../../engine/linking"
 import { entityIdsOf, relationshipById } from "../../engine/model"
 import { isCurrent, useAutosave } from "../../hooks/useAutosave"
 import { useIssues } from "../../hooks/useIssues"
+import { useLiveProject } from "../../hooks/useLiveProject"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModelSearch } from "../../hooks/useModelSearch"
 import { useProject } from "../../hooks/useProjects"
 import { useWorkspaceKeys } from "../../hooks/useWorkspaceKeys"
-import { useWorkspace } from "../../stores/workspace.store"
+import { useCanEdit, useWorkspace } from "../../stores/workspace.store"
 import { cn } from "../../utils/cn"
 
 export default function WorkspacePage() {
@@ -34,7 +34,6 @@ export default function WorkspacePage() {
   const openId = useWorkspace((s) => s.projectId)
   const { open, close } = useWorkspace.getState()
   const { refresh } = query
-  const client = useQueryClient()
   const flush = useAutosave()
 
   useEffect(() => {
@@ -53,18 +52,12 @@ export default function WorkspacePage() {
 
   if (query.error && openId !== id) return <ErrorState className="h-full justify-center" message={query.error} onRetry={refresh} />
   if (openId !== id) return <WorkspaceSkeleton />
-  return (
-    <Workspace
-      onReload={() => {
-        close()
-        void client.resetQueries({ queryKey: ["project", id] })
-      }}
-    />
-  )
+  return <Workspace id={id} />
 }
 
-function Workspace({ onReload }: { onReload: () => void }) {
+function Workspace({ id }: { id: string }) {
   const { doc, name, view, selection, select, edit, activeRow, setActiveRow, saveState, search, setSearch } = useWorkspace()
+  const canEdit = useCanEdit()
   const { models, ids } = useModelSearch()
   // When nothing matches, the views keep showing everything instead of nothing.
   const found = ids?.size ? ids : null
@@ -76,6 +69,7 @@ function Workspace({ onReload }: { onReload: () => void }) {
   const [draft, setDraft] = useState<RelationshipDraft | null>(null)
   const issues = useIssues(doc)
   useWorkspaceKeys()
+  useLiveProject(id)
 
   const relationshipId = selection?.kind === "relationship" ? selection.id : null
   const followed = useMemo(() => (relationshipId ? new Set(physicalIds(doc, relationshipId)) : undefined), [doc, relationshipId])
@@ -110,13 +104,13 @@ function Workspace({ onReload }: { onReload: () => void }) {
           if (!wide) setLeft(false)
         }}
       />
-      {saveState === "conflict" && (
+      {saveState === "gone" && (
         <Notice tone="danger" className="rounded-none">
           <span className="flex flex-wrap items-center gap-3">
-            This project was changed in another tab or device, so your latest edits here are not being saved.
-            <Button size="sm" data-cy="reload-project" onClick={onReload}>
-              Load the newer version
-            </Button>
+            This project was deleted, or you no longer have access to it. Nothing here is saved any more. Export still works, if you want to keep a copy.
+            <Link to="/" data-cy="leave-gone" className={buttonClass("secondary", "sm")}>
+              Back to projects
+            </Link>
           </span>
         </Notice>
       )}
@@ -149,6 +143,7 @@ function Workspace({ onReload }: { onReload: () => void }) {
                 className="h-full"
                 doc={doc}
                 onChange={edit}
+                readOnly={!canEdit}
                 active={activeRow}
                 onActive={setActiveRow}
                 relationshipIds={followed}
@@ -173,7 +168,7 @@ function Workspace({ onReload }: { onReload: () => void }) {
                 found={found}
                 focusId={chosenModel ?? (found ? models[0].id : null)}
                 doc={doc}
-                onChange={edit}
+                {...(canEdit ? { onChange: edit } : {})}
                 projectName={name}
                 relationshipId={relationshipId}
                 onRelationship={chooseRelationship}
@@ -183,7 +178,7 @@ function Workspace({ onReload }: { onReload: () => void }) {
           </div>
         </main>
         <Panel side="right" open={right} label="Details" onClose={() => setRight(false)}>
-          <RightPanel issues={issues} />
+          <RightPanel issues={issues} onPaste={() => setDialog("import")} />
         </Panel>
       </div>
       <AddModelDialog open={dialog === "model"} onClose={() => setDialog(null)} />
@@ -196,7 +191,7 @@ function Workspace({ onReload }: { onReload: () => void }) {
           edit(() => next)
           setDialog(null)
           const added = next.entities.length - doc.entities.length
-          notify(`${added} ${added === 1 ? "model" : "models"} added`, "success")
+          notify(added > 0 ? `${added} ${added === 1 ? "model" : "models"} added` : "Project updated", "success")
         }}
       />
       <RelationshipDialog draft={draft} onClose={() => setDraft(null)} />

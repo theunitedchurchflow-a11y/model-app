@@ -29,6 +29,8 @@ interface DataPlaygroundProps {
   focusId?: string | null
   /** What Reset goes back to. Without it, fresh sample data is generated. */
   onReset?: () => void
+  /** For someone who may follow records but not change them. */
+  readOnly?: boolean
   toolbar?: ReactNode
   className?: string
 }
@@ -44,6 +46,7 @@ export function DataPlayground({
   relationshipIds,
   focusId = null,
   onReset,
+  readOnly = false,
   toolbar,
   className,
 }: DataPlaygroundProps) {
@@ -97,43 +100,52 @@ export function DataPlayground({
 
   return (
     <div className={cn("flex min-h-0 min-w-0 flex-col", className)}>
-      <div className="flex flex-wrap items-center gap-1.5 border-b bg-surface px-3 py-2">
-        {toolbar}
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          {mistakes.length > 0 && (
-            <Menu
-              heading="Each one breaks a rule. Undo or reset to repair it."
-              trigger={
-                <Button size="sm" data-cy="try-mistake" icon={<Bug className="size-4" />}>
-                  Try a mistake
+      {(!readOnly || toolbar) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b bg-surface px-3 py-2">
+          {toolbar}
+          {!readOnly && (
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              {mistakes.length > 0 && (
+                <Menu
+                  heading="Each one breaks a rule. Undo or reset to repair it."
+                  trigger={
+                    <Button size="sm" data-cy="try-mistake" icon={<Bug className="size-4" />}>
+                      Try a mistake
+                    </Button>
+                  }
+                  items={mistakes.map((m) => ({
+                    name: `mistake-${m.id}`,
+                    label: m.label,
+                    onSelect: () => {
+                      onActive(null)
+                      onChange(m.apply)
+                    },
+                  }))}
+                />
+              )}
+              {!onReset && !empty && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-cy="clear-records"
+                  icon={<Eraser className="size-4" />}
+                  onClick={() => onChange((d) => ({ ...d, records: {} }))}
+                >
+                  Clear
                 </Button>
-              }
-              items={mistakes.map((m) => ({
-                name: `mistake-${m.id}`,
-                label: m.label,
-                onSelect: () => {
-                  onActive(null)
-                  onChange(m.apply)
-                },
-              }))}
-            />
+              )}
+              <Button
+                size="sm"
+                data-cy="reset-records"
+                icon={empty && !onReset ? <Sprout className="size-4" /> : <RotateCcw className="size-4" />}
+                onClick={reset}
+              >
+                {onReset ? "Reset" : empty ? "Generate sample data" : "New sample data"}
+              </Button>
+            </div>
           )}
-          {!onReset && !empty && (
-            <Button
-              size="sm"
-              variant="ghost"
-              data-cy="clear-records"
-              icon={<Eraser className="size-4" />}
-              onClick={() => onChange((d) => ({ ...d, records: {} }))}
-            >
-              Clear
-            </Button>
-          )}
-          <Button size="sm" data-cy="reset-records" icon={empty && !onReset ? <Sprout className="size-4" /> : <RotateCcw className="size-4" />} onClick={reset}>
-            {onReset ? "Reset" : empty ? "Generate sample data" : "New sample data"}
-          </Button>
         </div>
-      </div>
+      )}
       <div className="scroll-slim min-h-0 flex-1 overflow-auto bg-canvas">
         <div ref={stage} className="relative flex w-max min-w-full max-w-none flex-wrap items-start gap-x-16 gap-y-8 p-6 sm:max-w-full sm:pl-10">
           {tables.map((entity) => (
@@ -149,6 +161,7 @@ export function DataPlayground({
               onAdd={add}
               onDelete={setDeleting}
               onCell={setValue}
+              readOnly={readOnly}
             />
           ))}
           <LinkOverlay container={stage} links={trace?.links ?? []} watch={doc} />
@@ -160,6 +173,7 @@ export function DataPlayground({
           doc={doc}
           active={active}
           only={relationshipIds}
+          readOnly={readOnly}
           onClear={() => onActive(null)}
         />
       </div>

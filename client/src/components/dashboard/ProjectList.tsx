@@ -1,11 +1,15 @@
-import { Copy, Ellipsis, FolderOpen, Plus, Search, Trash2 } from "lucide-react"
+import { Copy, Ellipsis, FolderOpen, LogOut, Plus, Search, Trash2 } from "lucide-react"
 import { memo, useState } from "react"
 import { Link } from "react-router-dom"
+import { useAuth } from "../../contexts/AuthContext"
 import { useDebounce } from "../../hooks/useDebounce"
+import { useLeaveProject } from "../../hooks/useMembers"
 import { useDeleteProject, useDuplicateProject, useProjects } from "../../hooks/useProjects"
 import type { ProjectSummary } from "../../types/domain.types"
 import { fullDate, timeAgo } from "../../utils/formatDate"
+import { ROLE_LABEL } from "../../utils/roles"
 import { Button, IconButton } from "../shared/Button"
+import { Badge } from "../shared/Display"
 import { Input } from "../shared/Field"
 import { Menu } from "../shared/Menu"
 import { ConfirmDialog } from "../shared/Modal"
@@ -20,7 +24,17 @@ export function ProjectList({ onNew }: { onNew: () => void }) {
   const projects = useProjects(settled)
   const duplicate = useDuplicateProject()
   const remove = useDeleteProject()
-  const [deleting, setDeleting] = useState<ProjectSummary | null>(null)
+  const { user } = useAuth()
+  const leave = useLeaveProject()
+  /** The project to delete, or for one of someone else, to leave. */
+  const [parting, setParting] = useState<ProjectSummary | null>(null)
+  const own = parting?.role === "owner"
+  const part = () => {
+    if (!parting || !user) return
+    const onSettled = () => setParting(null)
+    if (own) remove.run(parting.id, { onSettled })
+    else leave.run({ projectId: parting.id, userId: user.id }, { onSettled })
+  }
   const searchable = settled !== "" || (projects.meta?.total ?? 0) > 5
   return (
     <section aria-labelledby="projects-title">
@@ -75,7 +89,7 @@ export function ProjectList({ onNew }: { onNew: () => void }) {
         >
           <ul className="divide-y">
             {projects.items.map((p) => (
-              <ProjectRow key={p.id} project={p} onDuplicate={duplicate.run} onDelete={setDeleting} />
+              <ProjectRow key={p.id} project={p} onDuplicate={duplicate.run} onPart={setParting} />
             ))}
           </ul>
         </QueryState>
@@ -84,14 +98,18 @@ export function ProjectList({ onNew }: { onNew: () => void }) {
         <Pagination meta={projects.meta} onChange={projects.goToPage} />
       </div>
       <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => deleting && remove.run(deleting.id, { onSettled: () => setDeleting(null) })}
-        title={`Delete ${deleting?.name ?? "project"}?`}
-        description="The project, its models and its sample data are removed for good. This cannot be undone."
-        confirmLabel="Delete project"
+        open={parting !== null}
+        onClose={() => setParting(null)}
+        onConfirm={part}
+        title={`${own ? "Delete" : "Leave"} ${parting?.name ?? "project"}?`}
+        description={
+          own
+            ? "The project, its models and its sample data are removed for good, also for everyone it is shared with. This cannot be undone."
+            : "You can no longer open it, until someone adds you again. The project itself stays as it is."
+        }
+        confirmLabel={own ? "Delete project" : "Leave project"}
         danger
-        loading={remove.loading}
+        loading={remove.loading || leave.loading}
       />
     </section>
   )
@@ -100,12 +118,13 @@ export function ProjectList({ onNew }: { onNew: () => void }) {
 const ProjectRow = memo(function ProjectRow({
   project: p,
   onDuplicate,
-  onDelete,
+  onPart,
 }: {
   project: ProjectSummary
   onDuplicate: (id: string) => void
-  onDelete: (p: ProjectSummary) => void
+  onPart: (p: ProjectSummary) => void
 }) {
+  const own = p.role === "owner"
   return (
     <li className="relative flex items-center gap-4 px-4 py-3 hover:bg-subtle">
       <div className="min-w-0 flex-1">
@@ -113,8 +132,12 @@ const ProjectRow = memo(function ProjectRow({
         <Link to={`/project/${p.id}`} data-cy="project-link" className="block truncate font-medium after:absolute after:inset-0">
           {p.name}
         </Link>
-        <p className="truncate text-fg-muted">{p.description || `${plural(p.entityCount, "model")}, ${plural(p.relationshipCount, "relationship")}`}</p>
+        <p className="truncate text-fg-muted">
+          {!own && <span className="text-fg">Shared by {p.ownerName}. </span>}
+          {p.description || `${plural(p.entityCount, "model")}, ${plural(p.relationshipCount, "relationship")}`}
+        </p>
       </div>
+      {!own && <Badge>{ROLE_LABEL[p.role]}</Badge>}
       <time dateTime={p.updatedAt} title={fullDate(p.updatedAt)} className="shrink-0 text-[13px] text-fg-muted max-sm:hidden">
         {timeAgo(p.updatedAt)}
       </time>
@@ -127,7 +150,9 @@ const ProjectRow = memo(function ProjectRow({
           }
           items={[
             { name: "project-duplicate", label: "Duplicate", icon: <Copy />, onSelect: () => onDuplicate(p.id) },
-            { name: "project-delete", label: "Delete", icon: <Trash2 />, danger: true, separated: true, onSelect: () => onDelete(p) },
+            own
+              ? { name: "project-delete", label: "Delete", icon: <Trash2 />, danger: true, separated: true, onSelect: () => onPart(p) }
+              : { name: "project-leave", label: "Leave project", icon: <LogOut />, danger: true, separated: true, onSelect: () => onPart(p) },
           ]}
         />
       </span>

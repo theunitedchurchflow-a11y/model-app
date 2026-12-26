@@ -1,20 +1,28 @@
-import { Copy, Database, Plus, Trash2 } from "lucide-react"
+import { ClipboardPaste, Copy, Database, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { entityById, foreignKeysOf, isForeignKey } from "../../engine/model"
 import { addAttribute, column, duplicateEntity, freeName, removeEntity, updateEntity } from "../../engine/operations"
 import { inStyle, styleOf } from "../../engine/naming"
 import type { Entity } from "../../engine/types"
 import { issuesFor, type Issue } from "../../engine/validate"
-import { useWorkspace } from "../../stores/workspace.store"
+import { useCanEdit, useWorkspace } from "../../stores/workspace.store"
 import { Button } from "../shared/Button"
-import { Field, Input, Textarea } from "../shared/Field"
+import { Editable, Field, Input, Textarea } from "../shared/Field"
 import { ConfirmDialog } from "../shared/Modal"
 import { AttributeRow } from "./AttributeRow"
 import { IssueCard } from "./IssueCard"
 import { RelationshipRow } from "./RelationshipRow"
 
-export function EntityInspector({ entity, issues }: { entity: Entity; issues: Issue[] }) {
+interface EntityInspectorProps {
+  entity: Entity
+  issues: Issue[]
+  /** Opens the window where corrected code can be pasted. */
+  onPaste?: () => void
+}
+
+export function EntityInspector({ entity, issues, onPaste }: EntityInspectorProps) {
   const { doc, projectId, edit, select, setView } = useWorkspace()
+  const canEdit = useCanEdit()
   const [added, setAdded] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const pointsTo = useMemo(
@@ -45,21 +53,30 @@ export function EntityInspector({ entity, issues }: { entity: Entity; issues: Is
   }
   return (
     <div className="scroll-slim min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
-      <Field label="Name">
-        {(p) => (
-          <Input
-            {...p}
-            data-cy="entity-name"
-            className="font-medium"
-            value={entity.name}
-            maxLength={64}
-            onChange={(e) => edit((d) => updateEntity(d, entity.id, (x) => ({ ...x, name: e.target.value })), `entity-name:${entity.id}`)}
-          />
-        )}
-      </Field>
+      <Editable on={canEdit}>
+        <Field label="Name">
+          {(p) => (
+            <Input
+              {...p}
+              data-cy="entity-name"
+              className="font-medium"
+              value={entity.name}
+              maxLength={64}
+              onChange={(e) => edit((d) => updateEntity(d, entity.id, (x) => ({ ...x, name: e.target.value })), `entity-name:${entity.id}`)}
+            />
+          )}
+        </Field>
+      </Editable>
 
-      <section>
-        <h3 className="mb-2 text-[13px] font-semibold">Columns</h3>
+      <Editable on={canEdit}>
+        <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
+          <h3 className="text-[13px] font-semibold">Columns</h3>
+          {canEdit && onPaste && (
+            <Button size="sm" variant="ghost" data-cy="entity-paste" icon={<ClipboardPaste className="size-4" />} onClick={onPaste}>
+              Update from code
+            </Button>
+          )}
+        </div>
         <ul className="space-y-1.5">
           {entity.attributes.map((a, i) => (
             <AttributeRow
@@ -70,14 +87,17 @@ export function EntityInspector({ entity, issues }: { entity: Entity; issues: Is
               first={i === 0}
               last={i === entity.attributes.length - 1}
               autoFocus={a.id === added}
+              canEdit={canEdit}
               onEnter={addColumn}
             />
           ))}
         </ul>
-        <Button size="sm" className="mt-2 w-full" data-cy="add-column" icon={<Plus className="size-4" />} onClick={addColumn}>
-          Add column
-        </Button>
-      </section>
+        {canEdit && (
+          <Button size="sm" className="mt-2 w-full" data-cy="add-column" icon={<Plus className="size-4" />} onClick={addColumn}>
+            Add column
+          </Button>
+        )}
+      </Editable>
 
       {related.length > 0 && (
         <section>
@@ -99,18 +119,20 @@ export function EntityInspector({ entity, issues }: { entity: Entity; issues: Is
         </section>
       )}
 
-      <Field label="Notes">
-        {(p) => (
-          <Textarea
-            {...p}
-            data-cy="entity-notes"
-            placeholder={`What does one ${entity.name || "row"} stand for?`}
-            value={entity.description ?? ""}
-            maxLength={500}
-            onChange={(e) => edit((d) => updateEntity(d, entity.id, (x) => ({ ...x, description: e.target.value })), `entity-notes:${entity.id}`)}
-          />
-        )}
-      </Field>
+      <Editable on={canEdit}>
+        <Field label="Notes">
+          {(p) => (
+            <Textarea
+              {...p}
+              data-cy="entity-notes"
+              placeholder={canEdit ? `What does one ${entity.name || "row"} stand for?` : "No notes"}
+              value={entity.description ?? ""}
+              maxLength={500}
+              onChange={(e) => edit((d) => updateEntity(d, entity.id, (x) => ({ ...x, description: e.target.value })), `entity-notes:${entity.id}`)}
+            />
+          )}
+        </Field>
+      </Editable>
 
       <div className="flex flex-wrap gap-2 border-t pt-4">
         {projectId && (
@@ -118,19 +140,23 @@ export function EntityInspector({ entity, issues }: { entity: Entity; issues: Is
             See its data
           </Button>
         )}
-        <Button size="sm" data-cy="entity-duplicate" icon={<Copy className="size-4" />} onClick={duplicate}>
-          Duplicate
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-danger hover:text-danger"
-          data-cy="entity-delete"
-          icon={<Trash2 className="size-4" />}
-          onClick={() => setRemoving(true)}
-        >
-          Delete
-        </Button>
+        {canEdit && (
+          <>
+            <Button size="sm" data-cy="entity-duplicate" icon={<Copy className="size-4" />} onClick={duplicate}>
+              Duplicate
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-danger hover:text-danger"
+              data-cy="entity-delete"
+              icon={<Trash2 className="size-4" />}
+              onClick={() => setRemoving(true)}
+            >
+              Delete
+            </Button>
+          </>
+        )}
       </div>
       <ConfirmDialog
         open={removing}

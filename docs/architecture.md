@@ -25,16 +25,17 @@ A one-to-many or one-to-one relationship stores which columns hold the foreign k
 Rules worth keeping:
 
 - Components never call the API. They use a hook.
-- The engine never changes a model on its own. Validation returns issues with fixes the learner may apply. Import returns questions for anything it only suspects.
+- The engine never changes a model on its own. Validation returns issues with fixes the learner may apply. Import returns questions for anything it only suspects. Code for a model that is already there corrects it in place (`engine/import/update.ts`), so ids, relationships and rows stay.
+- C# is read with its Entity Framework configuration when that is there (`efConfig.ts`, `efLinks.ts`): it decides about keys, owned types, junction tables, lengths and delete rules. Without it, conventions and questions do.
 - An exercise is judged by a predicate on the resulting document, so any route to the answer counts.
 
 ## Saving
 
-Changes are saved about a second after the last one. Every save carries the `revision` it started from, and the server answers 409 if the stored one is newer. The client then stops saving and offers to load the newer version, so two tabs cannot overwrite each other.
+Changes are saved about a second after the last one. Every save carries the `revision` it started from, and the server answers 409 if the stored one is newer. The client then fetches the newer one, joins both sets of changes by comparing them with the revision they started from (`engine/merge.ts`), and saves again. So neither two tabs nor two people overwrite each other. An open project also asks every 15 seconds whether there is something newer (`hooks/useLiveProject.ts`). Taking in changes of others clears the undo history, because undoing further back would take back their work too.
 
 ## Server layers
 
-Routes, validators, controllers, services and repositories, grouped by module under `server/src/modules`. Each response has the envelope `{ success, message, statusCode, data, errors, meta? }`. Every project and progress query is limited to the signed-in user.
+Routes, validators, controllers, services and repositories, grouped by module under `server/src/modules`. Each response has the envelope `{ success, message, statusCode, data, errors, meta? }`. Every progress query is limited to the signed-in user. Every project query is limited to the owner and the people in `project_members`, whose `role` is `viewer`, `editor` or `manager`. The rights are checked in the queries and services of `modules/projects`. The client hides what someone may not do, but that is only for convenience.
 
 Passwords are stored as salted scrypt hashes. A session is a random token, of which only a hash is stored. It is sent as a bearer token, so there are no cookies to protect from cross-site requests.
 

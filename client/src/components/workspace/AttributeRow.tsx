@@ -16,10 +16,11 @@ interface AttributeRowProps {
   first: boolean
   last: boolean
   autoFocus: boolean
+  canEdit: boolean
   onEnter: () => void
 }
 
-export const AttributeRow = memo(function AttributeRow({ entityId, attribute: a, pointsTo, first, last, autoFocus, onEnter }: AttributeRowProps) {
+export const AttributeRow = memo(function AttributeRow({ entityId, attribute: a, pointsTo, first, last, autoFocus, canEdit, onEnter }: AttributeRowProps) {
   const edit = useWorkspace((s) => s.edit)
   const patch = (change: Partial<Attribute>, key?: string) => edit((d) => updateAttribute(d, entityId, a.id, change), key)
   const lengthOf = (text: string) => {
@@ -52,30 +53,38 @@ export const AttributeRow = memo(function AttributeRow({ entityId, attribute: a,
             <option key={t}>{t}</option>
           ))}
         </Select>
-        <Menu
-          trigger={
-            <button
-              type="button"
-              aria-label={`More for ${a.name}`}
-              data-cy="column-menu"
-              className="grid size-7 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-hover hover:text-fg"
-            >
-              <Ellipsis className="size-4" />
-            </button>
-          }
-          items={[
-            { name: "column-up", label: "Move up", icon: <ArrowUp />, disabled: first, onSelect: () => edit((d) => moveAttribute(d, entityId, a.id, -1)) },
-            { name: "column-down", label: "Move down", icon: <ArrowDown />, disabled: last, onSelect: () => edit((d) => moveAttribute(d, entityId, a.id, 1)) },
-            {
-              name: "column-delete",
-              label: "Delete column",
-              icon: <Trash2 />,
-              danger: true,
-              separated: true,
-              onSelect: () => edit((d) => removeAttribute(d, entityId, a.id)),
-            },
-          ]}
-        />
+        {canEdit && (
+          <Menu
+            trigger={
+              <button
+                type="button"
+                aria-label={`More for ${a.name}`}
+                data-cy="column-menu"
+                className="grid size-7 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-hover hover:text-fg"
+              >
+                <Ellipsis className="size-4" />
+              </button>
+            }
+            items={[
+              { name: "column-up", label: "Move up", icon: <ArrowUp />, disabled: first, onSelect: () => edit((d) => moveAttribute(d, entityId, a.id, -1)) },
+              {
+                name: "column-down",
+                label: "Move down",
+                icon: <ArrowDown />,
+                disabled: last,
+                onSelect: () => edit((d) => moveAttribute(d, entityId, a.id, 1)),
+              },
+              {
+                name: "column-delete",
+                label: "Delete column",
+                icon: <Trash2 />,
+                danger: true,
+                separated: true,
+                onSelect: () => edit((d) => removeAttribute(d, entityId, a.id)),
+              },
+            ]}
+          />
+        )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1 pl-1">
         <Flag name="key" on={a.isPrimaryKey} tone="key" hint="Primary key: identifies each row" onChange={(on) => patch({ isPrimaryKey: on })}>
@@ -132,7 +141,7 @@ const Flag = ({ name, on, hint, tone, disabled = false, onChange, children }: Fl
       data-cy={`column-${name}`}
       onClick={() => !disabled && onChange(!on)}
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-fg-faint hover:bg-hover",
+        "inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-fg-faint enabled:hover:bg-hover",
         on && (tone === "key" ? "bg-key-soft text-key hover:bg-key-soft" : "bg-hover text-fg"),
         disabled && "cursor-default opacity-60",
       )}

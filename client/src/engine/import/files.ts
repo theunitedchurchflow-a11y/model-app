@@ -1,4 +1,5 @@
 import { cleanFolder } from "../folders"
+import { isConfiguration } from "./efConfig"
 import type { RawEntity } from "./raw"
 import { stripComments } from "./source"
 
@@ -95,7 +96,9 @@ const folderPath = (path: string) => path.split("/").slice(0, -1)
  * The folder that each file is shown in. The part of the path that all of them share says nothing, so it is left out:
  * `solution/src/Domain/Users` becomes `Users`. When some files are right in the shared folder, its own name stays.
  */
-function shownFolders(files: SourceFile[]): Map<string, string> {
+function shownFolders(all: SourceFile[]): Map<string, string> {
+  // Files that only configure models are in no folder of theirs.
+  const files = all.filter((f) => !isConfiguration(f.text))
   const paths = files.map((f) => folderPath(f.path))
   const [first = [], ...others] = paths
   const differs = first.findIndex((part, i) => others.some((p) => p[i] !== part))
@@ -123,7 +126,7 @@ export function placeInFolders(source: string, entities: RawEntity[]): RawEntity
       if (folder && !folders.has(name)) folders.set(name, folder)
   }
   return entities.map((e) => {
-    const folder = folders.get(e.name)
+    const folder = folders.get(e.name) ?? folders.get(e.joins?.[0] ?? "")
     return folder ? { ...e, folder } : e
   })
 }
@@ -132,7 +135,7 @@ export function placeInFolders(source: string, entities: RawEntity[]): RawEntity
 export const LANGUAGES: Record<string, string> = { cs: "C#", ts: "TypeScript", sql: "SQL" }
 /** Folders and files that a tool made. They repeat the models, or have nothing to do with them. */
 const GENERATED = /(?:^|\/)(?:node_modules|bin|obj|dist|build|coverage|migrations|__tests__|[\w.]+\.\w*Tests?|\.[^/]+)\/|\.(?:d|spec|test|designer|g)\.\w+$/i
-const HAS_MODELS: Record<string, RegExp> = { cs: /\benum\s+\w|\{\s*get\b/, ts: /\b(?:class|interface|enum|type)\s+\w/, sql: /\bcreate\s/i }
+const HAS_MODELS: Record<string, RegExp> = { cs: /\benum\s+\w|\{\s*get\b|\bEntityTypeBuilder</, ts: /\b(?:class|interface|enum|type)\s+\w/, sql: /\bcreate\s/i }
 
 export const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase()
 

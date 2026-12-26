@@ -15,6 +15,9 @@ export function useAccepted() {
       }),
     [],
   )
-  const applyTo = (result: ImportResult): ProjectDoc => result.questions.filter((q) => accepted.has(q.key)).reduce((d, q) => q.apply(d), result.doc)
+  const applyTo = useCallback(
+    (result: ImportResult): ProjectDoc => result.questions.filter((q) => accepted.has(q.key)).reduce((d, q) => q.apply(d), result.doc),
+    [accepted],
+  )
   return { accepted, toggle, applyTo }
 }

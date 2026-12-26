@@ -28,6 +28,13 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      # Emails to people a project was shared with. SMTP does not work here, because the free plan blocks its ports. See docs/email.md.
+      - key: EMAIL_PROVIDER
+        value: apps_script
+      - key: EMAIL_APPS_SCRIPT_URL
+        sync: false
+      - key: EMAIL_APPS_SCRIPT_TOKEN
+        sync: false
       # Encrypts the saved AI keys. Render makes it once and keeps it. Changing it makes every saved key unreadable.
       - key: AI_KEYS_SECRET
         generateValue: true

@@ -25,6 +25,19 @@ The database may be shared with another application. RelateDB keeps everything i
 | `npm run format` | Prettier |
 | `npm run build` | Production builds |
 
+## Work on a project together
+
+Open a project and choose **Share**. Add people by the email of their RelateDB account. They need to sign up first. They get an email with the link once email is set up, as described in [docs/email.md](docs/email.md). Without it, tell them yourself.
+
+| Access | What it allows |
+| --- | --- |
+| Can view | Read only: look around, export, and make a copy of their own |
+| Can edit | Read and write: models, relationships, sample data, notes and the name |
+| Can manage | The same, and choose who has access |
+| Owner | Everything. Only the owner can delete the project |
+
+Changes by others appear within about 15 seconds. When two people edit at the same time, both sets of changes are kept. If they changed the very same thing, such as the name of one column, the last one saved wins.
+
 ## Switch on AI
 
 AI is optional. It answers questions, drafts models from a description or a picture, and reviews a design. Provider keys are entered in the app, never in `.env`.
@@ -41,7 +54,7 @@ Anyone can also add a key of their own under **For you**. It is used instead of 
 
 ## Deploy
 
-**API on Render.** Create a Blueprint from this repository. `render.yaml` describes the service. Render asks for `DATABASE_URL` and `CORS_ORIGINS` (the address of the client, for example `https://your-app.vercel.app`). It creates `AI_KEYS_SECRET` itself. Every deploy runs the pending migrations before the API starts.
+**API on Render.** Create a Blueprint from this repository. `render.yaml` describes the service. Render asks for `DATABASE_URL`, `CORS_ORIGINS` (the address of the client, for example `https://your-app.vercel.app`) and, for email, `EMAIL_APPS_SCRIPT_URL` and `EMAIL_APPS_SCRIPT_TOKEN`. It creates `AI_KEYS_SECRET` itself. Every deploy runs the pending migrations before the API starts.
 
 **Client on Vercel.** Import the repository, set the root directory to `client`, and set `VITE_API_URL` to the API address with its prefix, for example `https://relatedb-api.onrender.com/api/v1`.
 

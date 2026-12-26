@@ -1,17 +1,33 @@
-import { CircleAlert, CloudCheck, CloudUpload, Code2, Database, ListChecks, PanelLeft, PanelRight, Redo2, Table2, Undo2, Workflow } from "lucide-react"
+import {
+  CircleAlert,
+  CloudCheck,
+  CloudUpload,
+  Code2,
+  Database,
+  Eye,
+  ListChecks,
+  PanelLeft,
+  PanelRight,
+  Redo2,
+  Table2,
+  Undo2,
+  UsersRound,
+  Workflow,
+} from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import type { Issue } from "../../engine/validate"
-import { useWorkspace, type SaveState, type WorkspaceView } from "../../stores/workspace.store"
+import { useCanEdit, useWorkspace, type SaveState, type WorkspaceView } from "../../stores/workspace.store"
 import { cn } from "../../utils/cn"
-import { IconButton } from "../shared/Button"
-import { Logo } from "../shared/Display"
+import { Button, IconButton } from "../shared/Button"
+import { Badge, Logo } from "../shared/Display"
 import { AiTokenIndicator } from "../ai/AiTokenIndicator"
 import { AccountMenu, ThemeToggle } from "../shared/Layout"
 import { PromptDialog } from "../shared/Modal"
 import { Tabs } from "../shared/Navigation"
 import { Tip } from "../shared/Tip"
 import { ExportMenu } from "./ExportMenu"
+import { ShareDialog } from "./ShareDialog"
 
 const VIEWS = [
   { value: "diagram", label: "Diagram", icon: <Workflow /> },
@@ -30,10 +46,12 @@ interface TopBarProps {
 }
 
 export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
-  const { name, view, setView, undo, redo, describe, saveState } = useWorkspace()
+  const { projectId, name, view, setView, undo, redo, describe, saveState } = useWorkspace()
+  const canEdit = useCanEdit()
   const canUndo = useWorkspace((s) => s.past.length > 0)
   const canRedo = useWorkspace((s) => s.future.length > 0)
   const [renaming, setRenaming] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const errors = issues.filter((i) => i.severity === "error").length
   const views = VIEWS.map((v) =>
     v.value === "issues" && issues.length > 0
@@ -58,13 +76,14 @@ export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
       <button
         type="button"
         data-cy="rename-project"
-        title="Rename"
+        title={canEdit ? "Rename" : name}
+        disabled={!canEdit}
         onClick={() => setRenaming(true)}
-        className="min-w-0 max-w-40 truncate rounded-md px-1.5 py-1 font-semibold hover:bg-hover lg:max-w-56"
+        className="min-w-0 max-w-40 truncate rounded-md px-1.5 py-1 font-semibold enabled:hover:bg-hover lg:max-w-56"
       >
         {name}
       </button>
-      <SaveBadge state={saveState} />
+      {canEdit || saveState === "gone" ? <SaveBadge state={saveState} /> : <ViewOnly />}
       <Tabs
         look="segment"
         label="View"
@@ -75,12 +94,26 @@ export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
         onChange={setView}
       />
       <div className="ml-auto flex items-center gap-0.5 sm:ml-0">
-        <IconButton label="Undo" hint="Ctrl+Z" data-cy="undo" disabled={!canUndo} onClick={undo}>
-          <Undo2 />
-        </IconButton>
-        <IconButton label="Redo" hint="Ctrl+Shift+Z" data-cy="redo" disabled={!canRedo} onClick={redo}>
-          <Redo2 />
-        </IconButton>
+        {canEdit && (
+          <>
+            <IconButton label="Undo" hint="Ctrl+Z" data-cy="undo" disabled={!canUndo} onClick={undo}>
+              <Undo2 />
+            </IconButton>
+            <IconButton label="Redo" hint="Ctrl+Shift+Z" data-cy="redo" disabled={!canRedo} onClick={redo}>
+              <Redo2 />
+            </IconButton>
+          </>
+        )}
+        <Button
+          size="sm"
+          className="mr-1.5"
+          data-cy="share-project"
+          aria-label="Share"
+          icon={<UsersRound className="size-4" />}
+          onClick={() => setSharing(true)}
+        >
+          <span className="max-xl:hidden">Share</span>
+        </Button>
         <ExportMenu />
         <span className="max-xl:hidden">
           <AiTokenIndicator />
@@ -105,6 +138,7 @@ export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
         initial={name}
         submitLabel="Rename"
       />
+      {projectId && <ShareDialog projectId={projectId} open={sharing} onClose={() => setSharing(false)} />}
     </header>
   )
 }
@@ -114,11 +148,22 @@ const SAVE: Record<SaveState, { text: string; about: string }> = {
   waiting: { text: "Saving…", about: "Changes are saved a moment after you make them." },
   saving: { text: "Saving…", about: "Changes are saved a moment after you make them." },
   failed: { text: "Not saved", about: "The last change could not be saved. It is tried again every few seconds. Keep this tab open." },
-  conflict: { text: "Not saved", about: "This project was changed in another tab or device." },
+  gone: { text: "Not saved", about: "This project was deleted, or you no longer have access to it." },
 }
 
+const ViewOnly = () => (
+  <Tip text="You can look around, export, and make a copy of your own. Changing it needs more access.">
+    <span data-cy="view-only">
+      <Badge>
+        <Eye className="size-3.5" aria-hidden />
+        View only
+      </Badge>
+    </span>
+  </Tip>
+)
+
 function SaveBadge({ state }: { state: SaveState }) {
-  const bad = state === "failed" || state === "conflict"
+  const bad = state === "failed" || state === "gone"
   const Icon = bad ? CircleAlert : state === "saved" ? CloudCheck : CloudUpload
   return (
     <Tip text={SAVE[state].about}>

@@ -1,13 +1,13 @@
 import { entityById, foreignKeysOf, isManyToMany, isUniqueSet, primaryKey, relationshipsUsing } from "./model"
 import { human, plural, sameName, singular, stripId, words } from "./naming"
 import { connect, markJunction } from "./relationshipOps"
-import type { Attribute, Entity, ProjectDoc } from "./types"
+import type { Attribute, Entity, ManyToManyRelationship, ProjectDoc } from "./types"
 
 /** A relationship or a column that the names and types hint at. It is offered to the learner, never applied on its own. */
 export interface Suggestion {
   /** Stable across edits, so a dismissed suggestion stays dismissed. */
   key: string
-  kind: "foreign-key" | "junction" | "column"
+  kind: "foreign-key" | "junction" | "column" | "removal" | "fix"
   title: string
   reason: string
   confidence: "high" | "medium"
@@ -119,9 +119,14 @@ export function junctionPair(doc: ProjectDoc, entity: Entity) {
 
 /** After an import: a key made of two foreign keys is proof, so those junctions are recorded without asking. */
 export function applyCertainJunctions(doc: ProjectDoc): ProjectDoc {
-  return doc.entities.reduce((d, entity) => {
+  const next = doc.entities.reduce((d, entity) => {
     if (d.relationships.some((r) => isManyToMany(r) && r.junctionId === entity.id)) return d
     const pair = junctionPair(d, entity)
     return pair?.certain ? markJunction(d, entity.id, pair.links[0], pair.links[1]).doc : d
   }, doc)
+  // The junction that a many-to-many was waiting for takes its place.
+  const joined = next.relationships.filter(isManyToMany).filter((r) => r.junctionId)
+  const isAnswered = (r: ManyToManyRelationship) =>
+    !r.junctionId && joined.some((j) => [j.leftId, j.rightId].sort().join() === [r.leftId, r.rightId].sort().join())
+  return { ...next, relationships: next.relationships.filter((r) => !isManyToMany(r) || !isAnswered(r)) }
 }

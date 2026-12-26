@@ -2,6 +2,8 @@ import { BaseRepository, type Tx } from "../../../shared/repositories/baseReposi
 import type { AccountRow, UserWithHash } from "../dto/auth.dto";
 import { User } from "../entities/user.entity";
 
+type Person = Pick<User, "id" | "email" | "name">;
+
 export class UserRepository extends BaseRepository<User> {
   static Instance = new UserRepository();
   private constructor() {
@@ -13,6 +15,14 @@ export class UserRepository extends BaseRepository<User> {
       where: { email },
       select: { id: true, email: true, name: true, isAdmin: true, passwordHash: true },
     }) as Promise<UserWithHash | null>;
+  }
+
+  findByEmail(email: string): Promise<Person | null> {
+    return this.repo().findOne({ where: { email }, select: { id: true, email: true, name: true } });
+  }
+
+  findPerson(id: string): Promise<Person | null> {
+    return this.repo().findOne({ where: { id }, select: { id: true, email: true, name: true } });
   }
 
   findByIdWithHash(id: string): Promise<UserWithHash | null> {

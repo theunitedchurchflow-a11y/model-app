@@ -63,7 +63,7 @@ export function withInherited<S extends TypeSource, M extends { name: string; ty
 }
 
 /** Handles models whose key must be in a class that was not pasted, and says so once for each such class. */
-export function missingKeys(keyName: string, types: Record<string, DataType>) {
+export function missingKeys(keyName: string, types: Record<string, DataType>, known: RawEntity[]) {
   const notes = new Map<string, { assumed: boolean; base: string; owners: string[] }>()
   return {
     /** `BaseEntity<Guid>` says what its key is even when the class itself was not pasted. */
@@ -71,6 +71,8 @@ export function missingKeys(keyName: string, types: Record<string, DataType>) {
       if (!base || entity.attributes.some((a) => a.isPrimaryKey)) return
       const type = base.args.length === 1 ? types[base.args[0]] : undefined
       if (type) entity.attributes.unshift(rawColumn(keyName, type, { isPrimaryKey: true }))
+      // The project already knows its key, so there is nothing to tell.
+      if (known.some((k) => k.name === entity.name && k.attributes.some((a) => a.isPrimaryKey))) return
       const text = base.args.length > 0 ? `${base.name}<${base.args.join(", ")}>` : base.name
       const owners = notes.get(text)?.owners ?? []
       notes.set(text, { assumed: type !== undefined, base: base.name, owners: [...owners, entity.name] })

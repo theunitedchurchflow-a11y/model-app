@@ -10,7 +10,7 @@ import { errorMessage } from "../../utils/errors"
 import { addSources } from "../../utils/sourceFiles"
 import { Button } from "../shared/Button"
 import { Notice } from "../shared/Display"
-import { Select, Textarea } from "../shared/Field"
+import { Select, Switch, Textarea } from "../shared/Field"
 import { Modal } from "../shared/Modal"
 import { Tabs } from "../shared/Navigation"
 import { DescribeModels } from "./DescribeModels"
@@ -43,7 +43,7 @@ export function ImportDialog(props: ImportDialogProps) {
       onClose={props.onClose}
       size="lg"
       title="Import models"
-      description="From code you have, or from a description. You see the result before anything is added."
+      description="From code you have, or from a description. Paste a corrected model to update it. You see the result before anything changes."
     >
       <ImportWays {...props} />
     </Modal>
@@ -68,18 +68,22 @@ function ImportWays({ startWith = "code", loading = false, ...rest }: ImportDial
 
 type Analysis = { result: ImportResult; error?: undefined } | { result?: undefined; error: string } | null
 
-function analyse(source: string, format: ImportFormat | null, base: ProjectDoc): Analysis {
+function analyse(source: string, format: ImportFormat | null, base: ProjectDoc, update: boolean): Analysis {
   if (!source.trim()) return null
   if (!format) return { error: "This does not look like SQL, C#, TypeScript or JSON. Choose the format above if you are sure." }
   try {
-    return { result: importModels(source, format, base) }
+    return { result: importModels(source, format, base, update) }
   } catch (err) {
     return { error: errorMessage(err) }
   }
 }
 
+/** What an import can change. */
+const contentOf = (doc: ProjectDoc) => JSON.stringify([doc.entities, doc.relationships])
+
 function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<ImportDialogProps, "open" | "startWith">) {
   const [source, setSource] = useState("")
+  const [update, setUpdate] = useState(true)
   const [picked, setPicked] = useState<ImportFormat | null>(null)
   const { accepted, toggle, applyTo } = useAccepted()
   const [fileError, setFileError] = useState<string | null>(null)
@@ -91,8 +95,10 @@ function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<Impo
   const settled = useDebounce(source, 250)
   const detected = useMemo(() => detectFormat(settled), [settled])
   const format = picked ?? detected
-  const analysis = useMemo(() => analyse(settled, format, base), [settled, format, base])
+  const analysis = useMemo(() => analyse(settled, format, base, update), [settled, format, base, update])
   const result = analysis?.result
+  const next = useMemo(() => (result ? applyTo(result) : null), [result, applyTo])
+  const changesSomething = useMemo(() => next !== null && contentOf(next) !== contentOf(base), [next, base])
   const roots = useMemo(() => sourceRoots(source), [source])
 
   const replace = (text: string) => {
@@ -213,6 +219,15 @@ function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<Impo
           {fileError && <Notice tone="danger">{fileError}</Notice>}
           {aboutFiles && <p className="text-[13px] text-fg-muted">{aboutFiles}</p>}
           {analysis?.error && <Notice tone="danger">{analysis.error}</Notice>}
+          {result && (result.updated.length > 0 || !update) && (
+            <Switch
+              data-cy="import-update"
+              label="Update models you already have"
+              hint="Their relationships and sample data stay. Switch this off to add copies instead."
+              checked={update}
+              onChange={setUpdate}
+            />
+          )}
           {!analysis && !fileError && (
             <p className="grid h-full place-content-center px-6 text-center text-fg-muted">
               What was found appears here: models, relationships, and anything that needs your answer.
@@ -230,7 +245,14 @@ function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<Impo
           )}
         </div>
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {result && result.updated.length > 0 && !changesSomething && settled === source && (
+          <p role="status" className="mr-auto text-[13px] text-fg-muted">
+            {result.questions.length > 0
+              ? "Your project already matches this code. To change something, switch it on above."
+              : "Your project already matches this code, so there is nothing to apply."}
+          </p>
+        )}
         <Button data-cy="import-cancel" onClick={onClose}>
           Cancel
         </Button>
@@ -238,10 +260,10 @@ function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<Impo
           variant="primary"
           data-cy="import-submit"
           loading={loading ?? false}
-          disabled={!result || result.doc.entities.length === base.entities.length || settled !== source}
-          onClick={() => result && onImport(applyTo(result))}
+          disabled={!changesSomething || settled !== source}
+          onClick={() => next && onImport(next)}
         >
-          {submitLabel}
+          {result?.updated.length ? "Apply to project" : submitLabel}
         </Button>
       </div>
     </div>

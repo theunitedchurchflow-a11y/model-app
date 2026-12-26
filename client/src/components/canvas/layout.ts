@@ -171,6 +171,13 @@ export function isTower(doc: ProjectDoc): boolean {
   return span(all.map((p) => p.y)) > 3 * (span(all.map((p) => p.x)) + NODE_WIDTH)
 }
 
+/** A new arrangement would help: it is a tower, or models grew into each other, so that most folders have no box any more. */
+export function needsArranging(doc: ProjectDoc): boolean {
+  if (isTower(doc)) return true
+  const folders = new Set(doc.entities.map((e) => doc.folders?.[e.id]).filter(Boolean)).size
+  return folders > 1 && folderFrames(doc).length * 2 < folders
+}
+
 /** Gives a place to models that have none. Existing positions are never touched. */
 export function withPositions(doc: ProjectDoc): ProjectDoc {
   const missing = doc.entities.filter((e) => !doc.positions[e.id])

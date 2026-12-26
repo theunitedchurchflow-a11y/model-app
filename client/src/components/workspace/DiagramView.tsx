@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from "react"
 import { attributeById, entityById, relationshipById, titleOf } from "../../engine/model"
 import type { ProjectDoc } from "../../engine/types"
 import type { Issue } from "../../engine/validate"
-import { useWorkspace } from "../../stores/workspace.store"
+import { useCanEdit, useWorkspace } from "../../stores/workspace.store"
 import { CanvasToolbar } from "../canvas/CanvasToolbar"
 import { ErCanvas, type DrawnConnection } from "../canvas/ErCanvas"
-import { autoLayout, isTower } from "../canvas/layout"
+import { autoLayout, needsArranging } from "../canvas/layout"
 import { neighbourhood, partOf } from "../canvas/scope"
 import { ScopeBar } from "../canvas/ScopeBar"
 import { Button } from "../shared/Button"
@@ -40,6 +40,7 @@ function draftFrom(doc: ProjectDoc, c: DrawnConnection): RelationshipDraft {
 
 export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded = false, found = null }: DiagramViewProps) {
   const { doc, projectId, selection, select, edit } = useWorkspace()
+  const canEdit = useCanEdit()
   const allCollapsed = doc.entities.length > 0 && doc.collapsed.length === doc.entities.length
   const move = useCallback((positions: ProjectDoc["positions"]) => edit((d) => ({ ...d, positions: { ...d.positions, ...positions } })), [edit])
   const toggle = useCallback(
@@ -57,6 +58,7 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
     () => [...new Set(Object.values(doc.folders ?? {}))].filter((f) => doc.entities.some((e) => doc.folders?.[e.id] === f)).sort((a, b) => a.localeCompare(b)),
     [doc],
   )
+  const isMessy = useMemo(() => scoped && needsArranging(doc), [scoped, doc])
   const connected = scoped && onlyConnected && selection !== null
   // A search looks through all folders.
   const inFolder = scoped && !connected && !found && folders.includes(folder)
@@ -75,19 +77,23 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
       <EmptyState
         className="h-full justify-center"
         icon={<Boxes />}
-        title="Start with one model"
+        title={canEdit ? "Start with one model" : "Nothing here yet"}
         action={
-          <>
-            <Button variant="primary" data-cy="empty-add-model" icon={<Plus className="size-4" />} onClick={onAddModel}>
-              Add a model
-            </Button>
-            <Button data-cy="empty-import" icon={<FileUp className="size-4" />} onClick={onImport}>
-              Import code
-            </Button>
-          </>
+          canEdit && (
+            <>
+              <Button variant="primary" data-cy="empty-add-model" icon={<Plus className="size-4" />} onClick={onAddModel}>
+                Add a model
+              </Button>
+              <Button data-cy="empty-import" icon={<FileUp className="size-4" />} onClick={onImport}>
+                Import code
+              </Button>
+            </>
+          )
         }
       >
-        A model describes one kind of thing, such as Department. Add a second one, Employee, and connect them.
+        {canEdit
+          ? "A model describes one kind of thing, such as Department. Add a second one, Employee, and connect them."
+          : "This project has no models. They appear here as soon as someone adds them."}
       </EmptyState>
     )
   return (
@@ -105,7 +111,7 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
           onConnected={setOnlyConnected}
           chosen={chosen ?? (link ? titleOf(doc, link) : null)}
           onArrange={
-            isTower(doc)
+            canEdit && isMessy
               ? () => {
                   arrange()
                   setArranged(arranged + 1)
@@ -120,16 +126,15 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
           issues={issues}
           selection={selection}
           onSelect={choose}
-          {...(part ? {} : { onMove: move })}
-          onConnect={connect}
-          onToggle={toggle}
+          {...(part || !canEdit ? {} : { onMove: move })}
+          {...(canEdit ? { onConnect: connect, onToggle: toggle } : {})}
           minimap={(part ?? doc).entities.length > 10}
           embedded={embedded}
           found={part ? null : found}
         >
           <CanvasToolbar
-            {...(part ? {} : { onArrange: arrange })}
-            onToggleAll={() => edit((d) => ({ ...d, collapsed: allCollapsed ? [] : d.entities.map((e) => e.id) }))}
+            {...(part || !canEdit ? {} : { onArrange: arrange })}
+            {...(canEdit ? { onToggleAll: () => edit((d) => ({ ...d, collapsed: allCollapsed ? [] : d.entities.map((e) => e.id) })) } : {})}
             allCollapsed={allCollapsed}
           />
         </ErCanvas>

@@ -47,27 +47,33 @@ interface Reference {
   many: boolean
 }
 
-/** Reads TypeORM entities, and plain interfaces or classes where property names carry the meaning. */
-export function parseTypescript(source: string): RawModel {
+/**
+ * Reads TypeORM entities, and plain interfaces or classes where property names carry the meaning.
+ * `known` holds models that are not in the source but that it may refer to.
+ */
+export function parseTypescript(source: string, known: RawEntity[] = []): RawModel {
   const text = stripComments(source).replace(/^[ \t]*import\b[^;]*?\bfrom\s*["'][^"'\n]+["'];?/gm, "")
   const blocks = onlyOnce(findBlocks(text))
   const tables = blocks.filter((b) => b.isTable && !isOnlyABase(b, blocks))
   const names = new Set(tables.map((b) => b.name))
   const enums = enumNames(text)
+  const others = known.filter((k) => !names.has(k.name) && !enums.has(k.name) && !(k.name in TS_TYPES))
+  const linkable = new Set([...names, ...others.map((k) => k.name)])
   const model: RawModel = { entities: [], links: [], manyToMany: [], warnings: [] }
   const references: Reference[] = []
-  const keys = missingKeys("id", TS_TYPES)
+  const keys = missingKeys("id", TS_TYPES, known)
   const skipped = skippedColumns()
 
   for (const block of tables) {
     const entity: RawEntity = { name: block.name, attributes: [], uniqueGroups: [] }
     const { members, missing } = withInherited(block, blocks, findMembers)
+    if (missing[0]) entity.missingBase = missing[0].name
     for (const member of members) {
       const relation = member.decorators.find((d) => /^(ManyToOne|OneToMany|OneToOne|ManyToMany)$/.test(d.name))
       const bare = member.type.replace(/\s*\|\s*(null|undefined)\b/g, "").trim()
       const list = /^(?:Array|Relation|ReadonlyArray|Set|Collection)<\s*(\w+)(?:\[\])?\s*>$/.exec(bare) ?? /^(\w+)\[\]$/.exec(bare)
       const target = relation ? (/=>\s*(\w+)/.exec(relation.args)?.[1] ?? list?.[1] ?? bare) : (list?.[1] ?? bare)
-      if (relation || names.has(target)) {
+      if (relation || linkable.has(target)) {
         // A base that is a table of its own keeps its relationships; only its columns are repeated.
         if (member.owner !== block.name && names.has(member.owner)) continue
         references.push({ owner: block.name, member, target, many: relation ? /ToMany$/.test(relation.name) : list !== null })
@@ -75,7 +81,10 @@ export function parseTypescript(source: string): RawModel {
       }
       const attribute = toAttribute(member, bare, enums)
       if (attribute) entity.attributes.push(attribute)
-      else skipped.add(member.type, `${block.name}.${member.name}`)
+      else {
+        skipped.add(member.type, `${block.name}.${member.name}`)
+        entity.unread = [...(entity.unread ?? []), member.name]
+      }
     }
     for (const m of block.decorators.matchAll(/@(?:Unique|Index)\(\s*(?:"[^"]*"\s*,\s*)?\[([^\]]+)\]\s*(,\s*\{[^}]*unique:\s*true)?/g)) {
       if (!m[0].startsWith("@Unique") && !m[2]) continue
@@ -90,7 +99,7 @@ export function parseTypescript(source: string): RawModel {
   model.warnings.push(...skipped.warnings(), ...keys.warnings())
   if (blocks.length === 0) model.warnings.push("No classes, interfaces or object types were found.")
   for (const r of references)
-    if (names.has(r.target)) link(model, r, references)
+    if (linkable.has(r.target)) link(model, r, references, others)
     else model.warnings.push(`${r.owner}.${r.member.name} refers to ${r.target}, which is not in what you pasted.`)
   return model
 }
@@ -208,10 +217,11 @@ function toAttribute(member: Member, bare: string, enums: Set<string>): Attribut
   })
 }
 
-function link(model: RawModel, r: Reference, all: Reference[]): void {
+function link(model: RawModel, r: Reference, all: Reference[], others: RawEntity[]): void {
+  const entity = (name: string) => [...model.entities, ...others].find((e) => e.name === name)
   const relation = r.member.decorators.find((d) => /To(One|Many)$/.test(d.name))
   const inverse = all.filter((o) => o.owner === r.target && o.target === r.owner && o !== r)
-  const owner = model.entities.find((e) => e.name === r.owner)!
+  const owner = entity(r.owner)!
   const join = r.member.decorators.find((d) => d.name === "JoinColumn")
 
   if (relation?.name === "ManyToMany" || (!relation && r.many && inverse.some((o) => o.many))) {
@@ -220,7 +230,7 @@ function link(model: RawModel, r: Reference, all: Reference[]): void {
   }
   if (r.many) {
     if (inverse.some((o) => !o.many)) return // the other side stores the key
-    const child = model.entities.find((e) => e.name === r.target)!
+    const child = entity(r.target)!
     const column = child.attributes.find((a) => sameName(a.name, `${r.owner}Id`))
     model.links.push({ dependent: r.target, principal: r.owner, columns: column ? [column.name] : [], references: [], onDelete: "restrict", oneToOne: false })
     return
@@ -230,7 +240,7 @@ function link(model: RawModel, r: Reference, all: Reference[]): void {
   const existing = joinColumns(join?.args) ?? [owner.attributes.find((a) => sameName(a.name, `${r.member.name}Id`))?.name].filter((n) => n !== undefined)
   if (!relation && existing.length === 0 && partner && all.indexOf(partner) < all.indexOf(r)) return
   const optional = /nullable:\s*false/.test(relation?.args ?? "") ? false : r.member.optional || relation !== undefined
-  const key = model.entities.find((e) => e.name === r.target)?.attributes.filter((a) => a.isPrimaryKey) ?? []
+  const key = entity(r.target)?.attributes.filter((a) => a.isPrimaryKey) ?? []
   // TypeORM creates the join column even when the class does not list it, so the table really has it.
   if (relation && key.length === 1) {
     if (existing.length === 0) existing.push(camel(`${r.member.name} ${key[0].name}`))

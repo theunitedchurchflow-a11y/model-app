@@ -10,7 +10,15 @@ import { RichText } from "../shared/RichText"
 import { SqlBlock } from "../shared/SqlBlock"
 
 /** Says in words how the database gets from the chosen record to the ones that lit up. */
-export function ExplainPanel({ doc, active, only, onClear }: { doc: ProjectDoc; active: RowRef | null; only?: Set<string> | undefined; onClear: () => void }) {
+interface ExplainPanelProps {
+  doc: ProjectDoc
+  active: RowRef | null
+  only?: Set<string> | undefined
+  readOnly: boolean
+  onClear: () => void
+}
+
+export function ExplainPanel({ doc, active, only, readOnly, onClear }: ExplainPanelProps) {
   const stories = useMemo(() => (active ? explainRow(doc, active, only) : []), [doc, active, only])
   const [index, setIndex] = useState(0)
   const entity = entityById(doc, active?.entityId)
@@ -18,7 +26,7 @@ export function ExplainPanel({ doc, active, only, onClear }: { doc: ProjectDoc; 
     return (
       <p className="flex items-center gap-2 px-4 py-3 text-fg-muted">
         <MousePointerClick className="size-4 shrink-0" aria-hidden />
-        Click a record to see what it is connected to. Double-click a value to change it.
+        Click a record to see what it is connected to.{!readOnly && " Double-click a value to change it."}
       </p>
     )
   const story = stories[Math.min(index, stories.length - 1)]

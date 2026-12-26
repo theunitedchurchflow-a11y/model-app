@@ -9,6 +9,8 @@ interface QueryOptions {
   enabled?: boolean
   staleTime?: number
   refetchOnMount?: boolean | "always"
+  refetchOnWindowFocus?: boolean
+  refetchInterval?: number
 }
 
 export function useApiQuery<T>(key: QueryKey, fn: () => Promise<ApiResponse<T>>, options: QueryOptions = {}) {
@@ -71,6 +73,8 @@ export function useApiMutation<T, V = void>(fn: (vars: V) => Promise<ApiResponse
     run: m.mutate,
     runAsync: m.mutateAsync,
     loading: m.isPending,
+    /** What the running call was given, to show it before the answer arrives. */
+    variables: m.variables,
     error: m.error ? errorMessage(m.error) : null,
     fieldErrors: fieldErrorsOf(m.error),
     reset: m.reset,

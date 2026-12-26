@@ -33,7 +33,8 @@ function useCodeTarget(): [CodeTarget, (t: CodeTarget) => void] {
 
 interface CodeViewProps {
   doc: ProjectDoc
-  onChange: (change: (doc: ProjectDoc) => ProjectDoc) => void
+  /** Left out for someone who may only read the code. */
+  onChange?: (change: (doc: ProjectDoc) => ProjectDoc) => void
   projectName: string
   /** Code for one relationship, or for everything. */
   relationshipId: string | null
@@ -132,7 +133,7 @@ export function CodeView({ doc, onChange, projectName, relationshipId, onRelatio
           current={file}
           only={only}
           onOpen={open}
-          onChange={onChange}
+          {...(onChange ? { onChange } : {})}
           className="shrink-0 border-b max-lg:max-h-48 lg:w-56 lg:border-b-0 lg:border-r"
         />
         <div className="min-h-64 min-w-0 flex-[1.6] bg-surface">

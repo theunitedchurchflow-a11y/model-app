@@ -24,6 +24,7 @@ interface RecordTableProps {
   onAdd: (entityId: string) => void
   onDelete: (ref: RowRef) => void
   onCell: (entityId: string, rowId: string, attributeId: string, value: Cell) => void
+  readOnly: boolean
 }
 
 export const RecordTable = memo(function RecordTable({
@@ -37,6 +38,7 @@ export const RecordTable = memo(function RecordTable({
   onAdd,
   onDelete,
   onCell,
+  readOnly,
 }: RecordTableProps) {
   const rows = doc.records[entity.id] ?? []
   const targets = useMemo(
@@ -59,16 +61,18 @@ export const RecordTable = memo(function RecordTable({
         <h3 className="font-semibold">{entity.name}</h3>
         {isJunction(doc, entity.id) && <Badge>junction</Badge>}
         <span className="tabular text-[13px] text-fg-faint">{rows.length}</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-auto h-7"
-          icon={<Plus className="size-3.5" />}
-          data-cy={`add-record-${entity.name}`}
-          onClick={() => onAdd(entity.id)}
-        >
-          Add
-        </Button>
+        {!readOnly && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto h-7"
+            icon={<Plus className="size-3.5" />}
+            data-cy={`add-record-${entity.name}`}
+            onClick={() => onAdd(entity.id)}
+          >
+            Add
+          </Button>
+        )}
       </header>
       <table className="w-full border-separate border-spacing-0 font-mono text-[12.5px]">
         <thead>
@@ -108,22 +112,23 @@ export const RecordTable = memo(function RecordTable({
               onActive={onActive}
               onDelete={onDelete}
               onCell={onCell}
+              readOnly={readOnly}
             />
           ))}
         </tbody>
       </table>
-      {rows.length === 0 && <p className="px-3 py-4 text-[13px] text-fg-muted">No records yet. Choose Add to create one.</p>}
+      {rows.length === 0 && <p className="px-3 py-4 text-[13px] text-fg-muted">{readOnly ? "No records." : "No records yet. Choose Add to create one."}</p>}
     </section>
   )
 })
 
-interface RecordRowProps extends Pick<RecordTableProps, "doc" | "entity" | "problems" | "linkedColumns" | "onActive" | "onDelete" | "onCell"> {
+interface RecordRowProps extends Pick<RecordTableProps, "doc" | "entity" | "problems" | "linkedColumns" | "onActive" | "onDelete" | "onCell" | "readOnly"> {
   row: SampleRow
   targets: Map<string, { entityId: string; attributeId: string }>
   state: "active" | "linked" | "dimmed" | "idle"
 }
 
-function RecordRow({ doc, entity, row, targets, problems, state, linkedColumns, onActive, onDelete, onCell }: RecordRowProps) {
+function RecordRow({ doc, entity, row, targets, problems, state, linkedColumns, onActive, onDelete, onCell, readOnly }: RecordRowProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const ref = { entityId: entity.id, rowId: row.id }
   const lit = state === "active" || state === "linked"
@@ -167,15 +172,15 @@ function RecordRow({ doc, entity, row, targets, problems, state, linkedColumns, 
                 <button
                   type="button"
                   data-cy={`cell-${entity.name}-${a.name}`}
-                  title="Double-click to edit"
-                  aria-label={`${a.name}: ${showCell(value)}. Press Enter to edit, Space to follow this record.`}
+                  title={readOnly ? undefined : "Double-click to edit"}
+                  aria-label={`${a.name}: ${showCell(value)}. Press ${readOnly ? "" : "Enter to edit, "}Space to follow this record.`}
                   className={cn(
                     "block max-w-full touch-manipulation truncate rounded text-left",
                     (value === null || value === undefined) && "italic text-fg-faint",
                   )}
-                  onDoubleClick={() => setEditing(a.id)}
+                  onDoubleClick={() => !readOnly && setEditing(a.id)}
                   onKeyDown={(e) => {
-                    if (e.key !== "Enter") return
+                    if (e.key !== "Enter" || readOnly) return
                     e.preventDefault()
                     setEditing(a.id)
                   }}
@@ -187,17 +192,19 @@ function RecordRow({ doc, entity, row, targets, problems, state, linkedColumns, 
           )
         })}
         <td className={cn("px-1", lit && "bg-subtle")}>
-          <IconButton
-            label="Delete record"
-            data-cy={`delete-record-${entity.name}`}
-            className={cn("size-6 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100", state === "active" && "opacity-100")}
-            onClick={(e) => {
-              e.stopPropagation()
-              onDelete(ref)
-            }}
-          >
-            <Trash2 className="!size-3.5" />
-          </IconButton>
+          {!readOnly && (
+            <IconButton
+              label="Delete record"
+              data-cy={`delete-record-${entity.name}`}
+              className={cn("size-6 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100", state === "active" && "opacity-100")}
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(ref)
+              }}
+            >
+              <Trash2 className="!size-3.5" />
+            </IconButton>
+          )}
         </td>
       </tr>
       {problems.map((p) => (

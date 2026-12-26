@@ -90,7 +90,7 @@ function splitByComma(tokens: Token[]): Token[][] {
 const names = (tokens: Token[]): string[] => splitByComma(tokens).map((p) => p[0].text)
 
 export function parseSql(source: string): RawModel {
-  const model: RawModel = { entities: [], links: [], manyToMany: [], warnings: [] }
+  const model: RawModel = { entities: [], links: [], manyToMany: [], exact: true, warnings: [] }
   const c = new Cursor(tokenize(source))
   while (!c.done) {
     if (c.take("CREATE")) {

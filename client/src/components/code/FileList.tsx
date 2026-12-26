@@ -19,7 +19,8 @@ interface FileListProps {
   /** Limits the list to these files, by key. */
   only?: ReadonlySet<string> | null
   onOpen: (name: string) => void
-  onChange: (change: (doc: ProjectDoc) => ProjectDoc) => void
+  /** Moves files between folders. Left out for someone who may only look. */
+  onChange?: (change: (doc: ProjectDoc) => ProjectDoc) => void
   className?: string
 }
 
@@ -57,7 +58,7 @@ export function FileList({ files, current, only = null, onOpen, onChange, classN
       if (!key) return
       e.preventDefault()
       e.stopPropagation()
-      onChange((d) => moveFile(d, key, folder || null))
+      onChange?.((d) => moveFile(d, key, folder || null))
     },
   })
   const fileButton = (f: PlacedFile) => (
@@ -67,7 +68,7 @@ export function FileList({ files, current, only = null, onOpen, onChange, classN
       data-cy={`file-${f.name}`}
       aria-current={f === current}
       title={f.name}
-      draggable
+      draggable={Boolean(onChange)}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, f.key)
         e.dataTransfer.effectAllowed = "move"
@@ -88,9 +89,11 @@ export function FileList({ files, current, only = null, onOpen, onChange, classN
     <nav aria-label="Files" className={cn("scroll-slim overflow-y-auto bg-surface p-2", over === "" && "bg-subtle", className)} {...dropInto("")}>
       <div className="mb-1 flex items-center justify-between pl-2">
         <h2 className="text-[13px] font-semibold">Files</h2>
-        <IconButton label="New folder" data-cy="new-folder" className="size-7" onClick={() => setEditing("")}>
-          <FolderPlus />
-        </IconButton>
+        {onChange && (
+          <IconButton label="New folder" data-cy="new-folder" className="size-7" onClick={() => setEditing("")}>
+            <FolderPlus />
+          </IconButton>
+        )}
       </div>
       {searchable && (
         <div className="sticky -top-2 z-10 bg-surface pb-1.5 pt-1">
@@ -125,24 +128,26 @@ export function FileList({ files, current, only = null, onOpen, onChange, classN
                 <span className="truncate">{name}</span>
                 <span className="tabular ml-auto pl-1 text-xs font-normal text-fg-faint">{inside.length}</span>
               </button>
-              <Menu
-                trigger={
-                  <IconButton label={`More for ${name}`} data-cy={`folder-menu-${name}`} className="size-7">
-                    <Ellipsis />
-                  </IconButton>
-                }
-                items={[
-                  { name: "edit-folder", label: "Rename or choose files", icon: <Pencil />, onSelect: () => setEditing(name) },
-                  { name: "remove-folder", label: "Remove folder, keep files", icon: <FolderX />, onSelect: () => onChange((d) => removeFolder(d, name)) },
-                ]}
-              />
+              {onChange && (
+                <Menu
+                  trigger={
+                    <IconButton label={`More for ${name}`} data-cy={`folder-menu-${name}`} className="size-7">
+                      <Ellipsis />
+                    </IconButton>
+                  }
+                  items={[
+                    { name: "edit-folder", label: "Rename or choose files", icon: <Pencil />, onSelect: () => setEditing(name) },
+                    { name: "remove-folder", label: "Remove folder, keep files", icon: <FolderX />, onSelect: () => onChange((d) => removeFolder(d, name)) },
+                  ]}
+                />
+              )}
             </div>
             {open && inside.map(fileButton)}
           </section>
         )
       })}
       {found.filter((f) => !f.folder).map(fileButton)}
-      <FolderDialog editing={editing} files={files} onClose={() => setEditing(null)} onChange={onChange} />
+      {onChange && <FolderDialog editing={editing} files={files} onClose={() => setEditing(null)} onChange={onChange} />}
     </nav>
   )
 }

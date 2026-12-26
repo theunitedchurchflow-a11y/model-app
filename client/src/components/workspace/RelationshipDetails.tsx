@@ -5,36 +5,45 @@ import { entityById, isManyToMany, isRequired, primaryKey, relationshipType, res
 import { candidateColumns, changeType, connectManyToMany, disconnect, patchRelationship, setRequired, swapManyToMany } from "../../engine/relationshipOps"
 import type { ForeignKeyRelationship, ManyToManyRelationship, Relationship, RelationshipType } from "../../engine/types"
 import type { Issue } from "../../engine/validate"
-import { useWorkspace } from "../../stores/workspace.store"
+import { useCanEdit, useWorkspace } from "../../stores/workspace.store"
 import { Button } from "../shared/Button"
 import { Notice } from "../shared/Display"
-import { Select, Switch } from "../shared/Field"
+import { Editable, Select, Switch } from "../shared/Field"
 import { Modal } from "../shared/Modal"
 import { DeleteRulePicker } from "./DeleteRulePicker"
 import { IssueCard } from "./IssueCard"
 import { RelationshipRow } from "./RelationshipRow"
 
 export function RelationshipDetails({ relationship: r, issues }: { relationship: Relationship; issues: Issue[] }) {
+  const canEdit = useCanEdit()
   const [removing, setRemoving] = useState(false)
   const mine = issues.filter((i) => i.relationshipId === r.id && i.severity !== "info")
   return (
     <div className="scroll-slim min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-      {isManyToMany(r) ? <ManyDetails r={r} /> : <LinkDetails r={r} />}
+      {isManyToMany(r) ? (
+        <ManyDetails r={r} canEdit={canEdit} />
+      ) : (
+        <Editable on={canEdit} className="space-y-5">
+          <LinkDetails r={r} />
+        </Editable>
+      )}
       {mine.map((i) => (
         <IssueCard key={i.id} issue={i} />
       ))}
-      <div className="border-t pt-4">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-danger hover:text-danger"
-          data-cy="relationship-delete"
-          icon={<Trash2 className="size-4" />}
-          onClick={() => setRemoving(true)}
-        >
-          Remove relationship
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="border-t pt-4">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-danger hover:text-danger"
+            data-cy="relationship-delete"
+            icon={<Trash2 className="size-4" />}
+            onClick={() => setRemoving(true)}
+          >
+            Remove relationship
+          </Button>
+        </div>
+      )}
       <RemoveDialog relationship={r} open={removing} onClose={() => setRemoving(false)} />
     </div>
   )
@@ -121,7 +130,7 @@ function LinkDetails({ r }: { r: ForeignKeyRelationship }) {
   )
 }
 
-function ManyDetails({ r }: { r: ManyToManyRelationship }) {
+function ManyDetails({ r, canEdit }: { r: ManyToManyRelationship; canEdit: boolean }) {
   const { doc, edit, select } = useWorkspace()
   const junction = entityById(doc, r.junctionId)
   const halves = doc.relationships.filter((x) => x.id === r.leftRelId || x.id === r.rightRelId)
@@ -130,9 +139,11 @@ function ManyDetails({ r }: { r: ManyToManyRelationship }) {
       <Notice tone="warn">
         <b className="font-semibold">This link has nowhere to be stored.</b>
         <p className="mt-1">A many-to-many needs a junction table with a foreign key to each side.</p>
-        <Button size="sm" className="mt-2.5" data-cy="add-junction" onClick={() => edit((d) => connectManyToMany(d, r.leftId, r.rightId, r.id).doc)}>
-          Add a junction table
-        </Button>
+        {canEdit && (
+          <Button size="sm" className="mt-2.5" data-cy="add-junction" onClick={() => edit((d) => connectManyToMany(d, r.leftId, r.rightId, r.id).doc)}>
+            Add a junction table
+          </Button>
+        )}
       </Notice>
     )
   return (
@@ -147,7 +158,7 @@ function ManyDetails({ r }: { r: ManyToManyRelationship }) {
         >
           {junction.name}
         </button>
-        . Add columns there for facts about the link itself.
+        .{canEdit && " Add columns there for facts about the link itself."}
       </p>
       <div>
         <p className="mb-1 text-[13px] font-medium">Made of two real relationships</p>
@@ -157,9 +168,11 @@ function ManyDetails({ r }: { r: ManyToManyRelationship }) {
           ))}
         </div>
       </div>
-      <Button size="sm" data-cy="relationship-swap" icon={<ArrowLeftRight className="size-4" />} onClick={() => edit((d) => swapManyToMany(d, r.id))}>
-        Read it from the other side
-      </Button>
+      {canEdit && (
+        <Button size="sm" data-cy="relationship-swap" icon={<ArrowLeftRight className="size-4" />} onClick={() => edit((d) => swapManyToMany(d, r.id))}>
+          Read it from the other side
+        </Button>
+      )}
     </>
   )
 }

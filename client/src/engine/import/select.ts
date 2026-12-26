@@ -1,3 +1,4 @@
+import { isConfiguration } from "./efConfig"
 import { extensionOf, hasModels, type SourceFile } from "./files"
 import { enumNames, stripComments } from "./source"
 
@@ -86,7 +87,9 @@ export function selectModels(files: SourceFile[]): SourceFile[] {
           queue.push(word)
         }
     }
-  return all.filter((f) => chosen.has(f))
+  /** They say how the models are stored. */
+  const configures = (f: Declared) => extension === "cs" && (isConfiguration(f.code) || /\bmodelBuilder\s*\.\s*Entity</i.test(f.code))
+  return all.filter((f) => chosen.has(f) || configures(f))
 }
 
 /** The language that the tables are in. Without any table, the one that most of the models are in. */

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { ProjectRole } from "../domain/roles";
 import type { projectDocSchema } from "../validators/projectDoc.schema";
 
 export type ProjectDoc = z.infer<typeof projectDocSchema>;
@@ -11,6 +12,9 @@ export interface ProjectListItemDTO {
   relationshipCount: number;
   createdAt: Date;
   updatedAt: Date;
+  /** What the person asking may do with it. */
+  role: ProjectRole;
+  ownerName: string;
 }
 
 export interface ProjectRecord extends ProjectListItemDTO {

@@ -4,7 +4,14 @@ import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type SelectH
 import { cn } from "../../utils/cn"
 
 const CONTROL =
-  "w-full rounded-md border bg-surface px-3 text-fg placeholder:text-fg-faint transition-colors hover:border-line-strong focus:border-link focus:outline-none focus:ring-1 focus:ring-link disabled:opacity-60 aria-[invalid=true]:border-danger"
+  "w-full rounded-md border bg-surface px-3 text-fg placeholder:text-fg-faint transition-colors hover:border-line-strong focus:border-link focus:outline-none focus:ring-1 focus:ring-link disabled:opacity-60 aria-[invalid=true]:border-danger [fieldset:disabled_&]:opacity-100 [fieldset:disabled_&]:hover:border-line"
+
+/** Fields that some people may only read. They stay easy to read, but do not react. */
+export const Editable = ({ on, className, children }: { on: boolean; className?: string; children: ReactNode }) => (
+  <fieldset disabled={!on} className={cn("min-w-0", className)}>
+    {children}
+  </fieldset>
+)
 
 interface FieldProps {
   label: string

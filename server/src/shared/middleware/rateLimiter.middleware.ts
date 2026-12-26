@@ -19,10 +19,21 @@ export const apiRateLimiter = limiter(5, 600, "Too many requests. Please slow do
 /** Slows password guessing. Only failures count, so a classroom sharing one IP can still sign in. */
 export const credentialRateLimiter = limiter(15, 20, "Too many attempts. Try again in a few minutes.", { skipSuccessfulRequests: true });
 
+const perPerson: Partial<Options> = { keyGenerator: (req) => req.actor?.id ?? ipKeyGenerator(req.ip ?? "") };
+
+/**
+ * The first slows someone who tries addresses to find out who has an account: adding people who do is not counted.
+ * The second counts everything, because each person added gets an email.
+ */
+export const invitationRateLimiter = [
+  limiter(15, 20, "Too many addresses that could not be added. Try again in a few minutes.", { ...perPerson, skipSuccessfulRequests: true }),
+  limiter(60, 40, "You have added many people in a short time. Try again in an hour.", perPerson),
+];
+
 const AI_BUSY = "You have used AI a lot in a short time. Try again in a few minutes.";
 
 /**
  * For every route that calls an AI provider. Mounted after the auth middleware, so that it counts per person.
  * The second limit is per address, because accounts are free to create. It leaves room for a classroom sharing one.
  */
-export const aiRateLimiter = [limiter(15, 30, AI_BUSY, { keyGenerator: (req) => req.actor?.id ?? ipKeyGenerator(req.ip ?? "") }), limiter(15, 300, AI_BUSY)];
+export const aiRateLimiter = [limiter(15, 30, AI_BUSY, perPerson), limiter(15, 300, AI_BUSY)];

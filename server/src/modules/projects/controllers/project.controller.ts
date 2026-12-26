@@ -16,6 +16,11 @@ export class ProjectController {
     res.json(ApiResponse.ok("Project fetched", await ProjectService.Instance.detail(actorOf(req), params.id)));
   }
 
+  static async access(req: Request, res: Response): Promise<void> {
+    const { params } = input(req, projectIdSchema);
+    res.json(ApiResponse.ok("Access fetched", await ProjectService.Instance.access(actorOf(req), params.id)));
+  }
+
   static async create(req: Request, res: Response): Promise<void> {
     const { body } = input(req, createProjectSchema);
     res.status(201).json(ApiResponse.created("Project created", await ProjectService.Instance.create(actorOf(req), body)));
