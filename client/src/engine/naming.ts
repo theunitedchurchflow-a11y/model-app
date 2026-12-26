@@ -12,10 +12,24 @@ const IRREGULAR: Record<string, string> = {
   series: "series",
 }
 
+/** Keeps the answers for names seen before, because checking a large model compares every column with every table. */
+function remembered(make: (name: string) => string): (name: string) => string {
+  const known = new Map<string, string>()
+  return (name) => {
+    let made = known.get(name)
+    if (made === undefined) {
+      made = make(name)
+      if (known.size >= 5000) known.clear()
+      known.set(name, made)
+    }
+    return made
+  }
+}
+
 const matchCase = (from: string, to: string) => (from[0] === from[0]?.toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to)
 
 /** Pluralises the last word: `OrderItem` → `OrderItems`, `Category` → `Categories`. */
-export function plural(name: string): string {
+export const plural = remembered((name) => {
   const split = /^(.*?)([A-Za-z][a-z]*)$/.exec(name)
   if (!split) return `${name}s`
   const [, head, last] = split
@@ -24,16 +38,16 @@ export function plural(name: string): string {
   if (/[^aeiou]y$/i.test(last)) return head + last.slice(0, -1) + "ies"
   if (/(s|x|z|ch|sh)$/i.test(last)) return `${name}es`
   return `${name}s`
-}
+})
 
-export function singular(name: string): string {
+export const singular = remembered((name) => {
   const found = Object.entries(IRREGULAR).find(([, p]) => p === name.toLowerCase())
   if (found) return matchCase(name, found[0])
   if (/ies$/i.test(name) && name.length > 4) return name.slice(0, -3) + "y"
   if (/(ses|xes|zes|ches|shes)$/i.test(name)) return name.slice(0, -2)
   if (/[^su]s$/i.test(name)) return name.slice(0, -1)
   return name
-}
+})
 
 export const words = (name: string): string[] =>
   name
@@ -52,10 +66,11 @@ export function camel(name: string): string {
   const p = pascal(name)
   return p[0].toLowerCase() + p.slice(1)
 }
-export const snake = (name: string): string =>
+export const snake = remembered((name) =>
   words(name)
     .map((w) => w.toLowerCase())
-    .join("_")
+    .join("_"),
+)
 
 /** `StudentCourse` → "student course", for sentences. */
 export const human = (name: string): string => words(name).join(" ").toLowerCase()
