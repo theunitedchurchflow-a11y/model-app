@@ -9,6 +9,7 @@ import {
   PanelLeft,
   PanelRight,
   Redo2,
+  Route,
   Table2,
   Undo2,
   UsersRound,
@@ -33,6 +34,7 @@ const VIEWS = [
   { value: "diagram", label: "Diagram", icon: <Workflow /> },
   { value: "data", label: "Data", icon: <Table2 /> },
   { value: "query", label: "Query", icon: <Database /> },
+  { value: "flow", label: "Flow", icon: <Route /> },
   { value: "code", label: "Code", icon: <Code2 /> },
   { value: "issues", label: "Issues", icon: <ListChecks /> },
 ] as const satisfies readonly { value: WorkspaceView; label: string; icon: ReactNode }[]
@@ -70,7 +72,7 @@ export function TopBar({ issues, left, right, onLeft, onRight }: TopBarProps) {
       <Link to="/" data-cy="workspace-home" aria-label="Back to projects" className="mr-1 rounded">
         <Logo compact />
       </Link>
-      <IconButton label={left ? "Hide models" : "Show models"} data-cy="toggle-left" active={left} onClick={onLeft}>
+      <IconButton label={`${left ? "Hide" : "Show"} ${view === "flow" ? "the list" : "models"}`} data-cy="toggle-left" active={left} onClick={onLeft}>
         <PanelLeft />
       </IconButton>
       <button

@@ -1,10 +1,12 @@
-import { X } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { CodeView } from "../../components/code/CodeView"
 import { DataPlayground } from "../../components/data/DataPlayground"
+import { FlowDetails } from "../../components/flow/FlowDetails"
+import { FlowList } from "../../components/flow/FlowList"
+import { FlowView } from "../../components/flow/FlowView"
 import { QueryView } from "../../components/query/QueryView"
-import { buttonClass, IconButton } from "../../components/shared/Button"
+import { buttonClass } from "../../components/shared/Button"
 import { Notice } from "../../components/shared/Display"
 import { ErrorState, Skeleton, SlowNotice } from "../../components/shared/States"
 import { AddModelDialog } from "../../components/workspace/AddModelDialog"
@@ -12,6 +14,7 @@ import { DiagramView } from "../../components/workspace/DiagramView"
 import { ImportDialog } from "../../components/workspace/ImportDialog"
 import { IssuesView } from "../../components/workspace/IssuesView"
 import { LeftSidebar } from "../../components/workspace/LeftSidebar"
+import { Panel } from "../../components/workspace/Panel"
 import { RelationshipDialog, type RelationshipDraft } from "../../components/workspace/RelationshipDialog"
 import { RightPanel } from "../../components/workspace/RightPanel"
 import { TopBar } from "../../components/workspace/TopBar"
@@ -25,8 +28,8 @@ import { useMediaQuery } from "../../hooks/useMediaQuery"
 import { useModelSearch } from "../../hooks/useModelSearch"
 import { useProject } from "../../hooks/useProjects"
 import { useWorkspaceKeys } from "../../hooks/useWorkspaceKeys"
+import { useFlow } from "../../stores/flow.store"
 import { useCanEdit, useWorkspace } from "../../stores/workspace.store"
-import { cn } from "../../utils/cn"
 
 export default function WorkspacePage() {
   const { id = "" } = useParams()
@@ -65,9 +68,11 @@ function Workspace({ id }: { id: string }) {
   const wide = useMediaQuery("(min-width: 1024px)")
   const [left, setLeft] = useState(wide)
   const [right, setRight] = useState(wide)
-  const [dialog, setDialog] = useState<"model" | "import" | null>(null)
+  const [dialog, setDialog] = useState<"model" | "import" | "update" | null>(null)
   const [draft, setDraft] = useState<RelationshipDraft | null>(null)
   const issues = useIssues(doc)
+  const code = useFlow((s) => (s.projectId === id ? s.folder : null))
+  const isFlow = view === "flow"
   useWorkspaceKeys()
   useLiveProject(id)
 
@@ -115,16 +120,20 @@ function Workspace({ id }: { id: string }) {
         </Notice>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <Panel side="left" open={left} label="Models" onClose={() => setLeft(false)}>
-          <LeftSidebar
-            issues={issues}
-            onAddModel={() => setDialog("model")}
-            onConnect={() => setDraft({ fromId: selection?.kind === "entity" ? selection.id : null, toId: null })}
-            onImport={() => setDialog("import")}
-          />
+        <Panel side="left" open={left} label={isFlow ? "List" : "Models"} onClose={() => setLeft(false)}>
+          {isFlow ? (
+            <FlowList onOpen={() => !wide && setLeft(false)} />
+          ) : (
+            <LeftSidebar
+              issues={issues}
+              onAddModel={() => setDialog("model")}
+              onConnect={() => setDraft({ fromId: selection?.kind === "entity" ? selection.id : null, toId: null })}
+              onImport={() => setDialog("import")}
+            />
+          )}
         </Panel>
         <main className="flex min-w-0 flex-1 flex-col">
-          {ids && (
+          {ids && !isFlow && (
             <p role="status" className="flex flex-wrap items-center gap-x-2 border-b bg-surface px-4 py-1.5 text-[13px] text-fg-muted">
               {found
                 ? `${found.size} of ${doc.entities.length} models match “${search.trim()}”.`
@@ -162,6 +171,20 @@ function Workspace({ id }: { id: string }) {
               />
             )}
             {view === "query" && <QueryView className="h-full" among={found} doc={doc} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
+            {isFlow && (
+              <FlowView
+                projectId={id}
+                onList={() => {
+                  setLeft(true)
+                  if (!wide) setRight(false)
+                }}
+                onStep={() => {
+                  setRight(true)
+                  if (!wide) setLeft(false)
+                }}
+                onUpdateModels={canEdit ? () => setDialog("update") : undefined}
+              />
+            )}
             {view === "code" && (
               <CodeView
                 className="h-full"
@@ -178,12 +201,13 @@ function Workspace({ id }: { id: string }) {
           </div>
         </main>
         <Panel side="right" open={right} label="Details" onClose={() => setRight(false)}>
-          <RightPanel issues={issues} onPaste={() => setDialog("import")} />
+          {isFlow ? <FlowDetails /> : <RightPanel issues={issues} onPaste={() => setDialog("import")} />}
         </Panel>
       </div>
       <AddModelDialog open={dialog === "model"} onClose={() => setDialog(null)} />
       <ImportDialog
-        open={dialog === "import"}
+        open={dialog === "import" || dialog === "update"}
+        files={dialog === "update" ? code?.files : undefined}
         onClose={() => setDialog(null)}
         base={doc}
         submitLabel="Add to project"
@@ -196,33 +220,6 @@ function Workspace({ id }: { id: string }) {
       />
       <RelationshipDialog draft={draft} onClose={() => setDraft(null)} />
     </div>
-  )
-}
-
-interface PanelProps {
-  side: "left" | "right"
-  open: boolean
-  label: string
-  onClose: () => void
-  children: ReactNode
-}
-
-/** Beside the canvas on a wide screen, over it on a narrow one. */
-function Panel({ side, open, label, onClose, children }: PanelProps) {
-  if (!open) return null
-  return (
-    <aside
-      aria-label={label}
-      className={cn(
-        "flex min-h-0 shrink-0 flex-col bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:z-20 max-lg:shadow-pop",
-        side === "left" ? "w-64 border-r max-lg:left-0" : "w-[380px] max-w-full border-l max-lg:right-0",
-      )}
-    >
-      <IconButton label={`Close ${label.toLowerCase()}`} data-cy={`close-${side}`} className="absolute right-2 top-2 z-10 lg:hidden" onClick={onClose}>
-        <X />
-      </IconButton>
-      {children}
-    </aside>
   )
 }
 

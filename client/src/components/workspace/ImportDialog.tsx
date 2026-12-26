@@ -1,13 +1,13 @@
 import { FileCode, FileUp, Folder, FolderUp, X } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { detectFormat, FORMAT_LABEL, IMPORT_FORMATS, importModels, type ImportFormat, type ImportResult } from "../../engine/import"
-import { removeFolder, removeRoot, sourceRoots } from "../../engine/import/files"
+import { removeFolder, removeRoot, sourceRoots, type SourceFile } from "../../engine/import/files"
 import { findDeclaration } from "../../engine/import/source"
 import type { ProjectDoc } from "../../engine/types"
 import { useAccepted } from "../../hooks/useAccepted"
 import { useDebounce } from "../../hooks/useDebounce"
 import { errorMessage } from "../../utils/errors"
-import { addSources } from "../../utils/sourceFiles"
+import { addSources, modelsIn } from "../../utils/sourceFiles"
 import { Button } from "../shared/Button"
 import { Notice } from "../shared/Display"
 import { Select, Switch, Textarea } from "../shared/Field"
@@ -27,6 +27,8 @@ interface ImportDialogProps {
   open: boolean
   /** Which way is shown first. */
   startWith?: ImportWay
+  /** Files that were read already. Their models are in the box from the start. */
+  files?: SourceFile[] | undefined
   onClose: () => void
   /** What the imported models are added to. */
   base: ProjectDoc
@@ -81,14 +83,15 @@ function analyse(source: string, format: ImportFormat | null, base: ProjectDoc, 
 /** What an import can change. */
 const contentOf = (doc: ProjectDoc) => JSON.stringify([doc.entities, doc.relationships])
 
-function ImportForm({ onClose, base, submitLabel, loading, onImport }: Omit<ImportDialogProps, "open" | "startWith">) {
-  const [source, setSource] = useState("")
+function ImportForm({ onClose, files, base, submitLabel, loading, onImport }: Omit<ImportDialogProps, "open" | "startWith">) {
+  const [start] = useState(() => modelsIn(files ?? []))
+  const [source, setSource] = useState(start.text)
   const [update, setUpdate] = useState(true)
   const [picked, setPicked] = useState<ImportFormat | null>(null)
   const { accepted, toggle, applyTo } = useAccepted()
   const [fileError, setFileError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
-  const [aboutFiles, setAboutFiles] = useState<string | null>(null)
+  const [aboutFiles, setAboutFiles] = useState(start.about)
   const file = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
   const code = useRef<HTMLTextAreaElement>(null)

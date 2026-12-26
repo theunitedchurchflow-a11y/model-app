@@ -27,6 +27,8 @@ Rules worth keeping:
 - Components never call the API. They use a hook.
 - The engine never changes a model on its own. Validation returns issues with fixes the learner may apply. Import returns questions for anything it only suspects. Code for a model that is already there corrects it in place (`engine/import/update.ts`), so ids, relationships and rows stay.
 - C# is read with its Entity Framework configuration when that is there (`efConfig.ts`, `efLinks.ts`): it decides about keys, owned types, junction tables, lengths and delete rules. Without it, conventions and questions do.
+- `components/workspace/Panel.tsx` holds both sidebars. Their edge can be dragged (or moved with the arrow keys), and the width is kept in this browser.
+- The Flow view reads a whole C# project (`engine/flow/`, in a worker): `csharp.ts` finds classes and statements, `queries.ts` follows a call through the repositories to the query it runs, `flows.ts` turns a MediatR handler into steps, `advice.ts` judges the queries, `fixes.ts` writes each suggestion in the project's own code (or marks it as only the idea) and `explain.ts` says what each part of a line means. The code is kept in IndexedDB per project (`utils/codeFolder.ts`) and never sent to the server. Its numbers are estimates from the code, not measurements.
 - An exercise is judged by a predicate on the resulting document, so any route to the answer counts.
 
 ## Saving

@@ -32,11 +32,12 @@ export const AttributeRow = memo(function AttributeRow({ entityId, attribute: a,
       <div className="flex items-center gap-1.5">
         <Input
           aria-label="Column name"
+          title={a.name}
           data-cy="column-name"
           autoFocus={autoFocus}
           value={a.name}
           maxLength={64}
-          className="h-8 min-w-0 flex-1 border-transparent px-2 font-mono text-[13px]"
+          className="text-ellipsis h-8 min-w-0 flex-1 border-transparent px-2 font-mono text-[13px]"
           onFocus={(e) => autoFocus && e.target.select()}
           onChange={(e) => patch({ name: e.target.value }, `column-name:${a.id}`)}
           onKeyDown={(e) => e.key === "Enter" && onEnter()}

@@ -12,6 +12,13 @@ const pathOf = (file: File) => file.webkitRelativePath || file.name
 const readText = async (file: File) => (await file.text()).replace(/\r\n/g, "\n")
 const some = (n: number, what = "file") => `${n.toLocaleString("en")} ${what}${n === 1 ? "" : "s"}`
 
+/** The models in files that were read before, as text for the box. Empty when there are none. */
+export function modelsIn(files: SourceFile[]): { text: string; about: string | null } {
+  const found = files.length > 0 ? selectModels(files) : []
+  if (found.length === 0) return { text: "", about: null }
+  return { text: addFiles("", found).text, about: `${some(found.length)} with models, from the code in the Flow view.` }
+}
+
 /** Adds what was chosen to the text that is there. Throws a message to show when that cannot be done. */
 export async function addSources(source: string, chosen: File[]): Promise<{ text: string; about: string | null }> {
   const before = splitSources(source)

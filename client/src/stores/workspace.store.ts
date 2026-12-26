@@ -8,7 +8,7 @@ import type { Project, ProjectRole } from "../types/domain.types"
 import { plain } from "../utils/match"
 
 export type Selection = { kind: "entity" | "relationship"; id: string } | null
-export type WorkspaceView = "diagram" | "data" | "query" | "code" | "issues"
+export type WorkspaceView = "diagram" | "data" | "query" | "flow" | "code" | "issues"
 /** `gone`: the project was deleted, or this person can no longer open it. Nothing can be saved any more. */
 export type SaveState = "saved" | "waiting" | "saving" | "failed" | "gone"
 

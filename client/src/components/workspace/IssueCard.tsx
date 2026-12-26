@@ -17,14 +17,20 @@ export function IssueCard({ issue, onShow }: { issue: Issue; onShow?: () => void
   return (
     <article data-cy={`issue-${issue.severity}`} className="flex gap-3 rounded-lg border bg-surface p-3.5">
       <Icon className={`mt-0.5 size-4 shrink-0 ${tone}`} aria-label={name} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 break-words">
         <h3 className="font-semibold">{issue.title}</h3>
         <p className="mt-1 text-fg-muted">{issue.explanation}</p>
         <p className="mt-1.5">{issue.suggestion}</p>
         {(fixes.length > 0 || onShow) && (
           <div className="mt-3 flex flex-wrap gap-2">
             {fixes.map((fix) => (
-              <Button key={fix.label} size="sm" data-cy="issue-fix" className="max-w-full whitespace-normal" onClick={() => edit(fix.apply)}>
+              <Button
+                key={fix.label}
+                size="sm"
+                data-cy="issue-fix"
+                className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left wrap-anywhere"
+                onClick={() => edit(fix.apply)}
+              >
                 {fix.label}
               </Button>
             ))}

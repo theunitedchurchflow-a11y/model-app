@@ -16,7 +16,7 @@ const SIZE: Record<Size, string> = { sm: "h-8 gap-1.5 px-2.5 text-[13px]", md: "
 
 export const buttonClass = (variant: Variant = "secondary", size: Size = "md", extra?: string): string =>
   cn(
-    "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0",
     VARIANT[variant],
     SIZE[size],
     extra,
