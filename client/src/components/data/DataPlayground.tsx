@@ -1,5 +1,5 @@
 import { Bug, Eraser, RotateCcw, Sprout } from "lucide-react"
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useToast } from "../../contexts/ToastContext"
 import { traceRow, type RowRef } from "../../engine/linking"
 import { dependencyOrder, entityById } from "../../engine/model"
@@ -25,6 +25,8 @@ interface DataPlaygroundProps {
   entityIds?: string[] | undefined
   /** Limits the links followed. */
   relationshipIds?: Set<string> | undefined
+  /** The model that was chosen in the list. Its table is scrolled to. */
+  focusId?: string | null
   /** What Reset goes back to. Without it, fresh sample data is generated. */
   onReset?: () => void
   toolbar?: ReactNode
@@ -33,7 +35,18 @@ interface DataPlaygroundProps {
 
 const NONE = new Set<string>()
 
-export function DataPlayground({ doc, onChange, active, onActive, entityIds, relationshipIds, onReset, toolbar, className }: DataPlaygroundProps) {
+export function DataPlayground({
+  doc,
+  onChange,
+  active,
+  onActive,
+  entityIds,
+  relationshipIds,
+  focusId = null,
+  onReset,
+  toolbar,
+  className,
+}: DataPlaygroundProps) {
   const { notify } = useToast()
   const stage = useRef<HTMLDivElement>(null)
   const [deleting, setDeleting] = useState<RowRef | null>(null)
@@ -49,7 +62,11 @@ export function DataPlayground({ doc, onChange, active, onActive, entityIds, rel
       ),
     [doc, tables],
   )
-  const empty = tables.every((t) => (doc.records[t.id] ?? []).length === 0)
+  useEffect(() => {
+    if (focusId) stage.current?.querySelector(`[data-table="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "start", inline: "start" })
+  }, [focusId])
+  // The buttons change the records of every table, also of those that are not shown.
+  const empty = doc.entities.every((e) => (doc.records[e.id] ?? []).length === 0)
 
   const add = useCallback(
     (entityId: string) => {
@@ -69,7 +86,7 @@ export function DataPlayground({ doc, onChange, active, onActive, entityIds, rel
     onActive(null)
     if (onReset) return onReset()
     const next = generateRecords(doc, Math.floor(Math.random() * 1e6))
-    const unfilled = tables.filter((t) => (next.records[t.id] ?? []).length === 0)
+    const unfilled = doc.entities.filter((t) => (next.records[t.id] ?? []).length === 0)
     if (unfilled.length > 0)
       notify(
         `${unfilled.map((t) => t.name).join(" and ")} could not be filled: they require each other, so neither can have a first record. Make one of the links optional.`,

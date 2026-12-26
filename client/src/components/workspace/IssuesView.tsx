@@ -14,7 +14,15 @@ const GROUPS = [
   { severity: "info", title: "Suggestions", about: "Worth a look. They may be exactly what you want." },
 ] as const
 
-export function IssuesView({ issues, hasModels, className }: { issues: Issue[]; hasModels: boolean; className?: string }) {
+interface IssuesViewProps {
+  issues: Issue[]
+  hasModels: boolean
+  /** Limits the list to these models. */
+  among?: ReadonlySet<string> | null
+  className?: string
+}
+
+export function IssuesView({ issues, hasModels, among = null, className }: IssuesViewProps) {
   const select = useWorkspace((s) => s.select)
   const setView = useWorkspace((s) => s.setView)
   const doc = useWorkspace((s) => s.doc)
@@ -51,13 +59,15 @@ export function IssuesView({ issues, hasModels, className }: { issues: Issue[]; 
         )}
       </div>
     )
+  const listed = among ? issues.filter((i) => i.entityIds.some((id) => among.has(id))) : issues
   return (
     <div className={cn("scroll-slim overflow-y-auto", className)}>
       <div className="mx-auto max-w-3xl space-y-8 p-4 sm:p-6">
         <p className="text-fg-muted">Nothing is changed for you. Each fix is applied only when you choose it, and can be undone.</p>
         {records}
+        {listed.length === 0 && <p>No issues for the models you searched for.</p>}
         {GROUPS.map(({ severity, title, about }) => {
-          const found = issues.filter((i) => i.severity === severity)
+          const found = listed.filter((i) => i.severity === severity)
           if (found.length === 0) return null
           return (
             <section key={severity} className="space-y-2.5">

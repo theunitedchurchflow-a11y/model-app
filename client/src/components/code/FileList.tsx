@@ -16,22 +16,25 @@ const DRAG_TYPE = "application/x-relatedb-file"
 interface FileListProps {
   files: PlacedFile[]
   current: PlacedFile
+  /** Limits the list to these files, by key. */
+  only?: ReadonlySet<string> | null
   onOpen: (name: string) => void
   onChange: (change: (doc: ProjectDoc) => ProjectDoc) => void
   className?: string
 }
 
 /** The generated files, in the folders the learner made for them. */
-export function FileList({ files, current, onOpen, onChange, className }: FileListProps) {
+export function FileList({ files, current, only = null, onOpen, onChange, className }: FileListProps) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   /** A folder's name while it is being changed, or "" for a new one. */
   const [editing, setEditing] = useState<string | null>(null)
   /** Where a dragged file would land. The list itself is "". */
   const [over, setOver] = useState<string | null>(null)
   const [search, setSearch] = useState("")
-  const searchable = files.length >= SEARCH_FROM
+  const listed = only ? files.filter((f) => only.has(f.key)) : files
+  const searchable = listed.length >= SEARCH_FROM
   const needle = searchable ? plain(search) : ""
-  const found = files.filter((f) => plain(f.name).includes(needle))
+  const found = listed.filter((f) => plain(f.name).includes(needle))
   const best = bestMatch(found, needle)
   const folders = [...new Set(found.map((f) => f.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
@@ -105,7 +108,7 @@ export function FileList({ files, current, onOpen, onChange, className }: FileLi
       {folders.map((name) => {
         const inside = found.filter((f) => f.folder === name)
         // A match inside a closed folder has to be seen.
-        const open = needle !== "" || !closed.has(name)
+        const open = needle !== "" || only !== null || !closed.has(name)
         return (
           <section key={name} aria-label={name} className={cn("mb-0.5 rounded-md", over === name && "bg-rel-soft")} {...dropInto(name)}>
             <div className="group flex items-center rounded-md hover:bg-hover">

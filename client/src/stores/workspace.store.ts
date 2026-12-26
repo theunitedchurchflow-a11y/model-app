@@ -4,6 +4,7 @@ import type { RowRef } from "../engine/linking"
 import type { ProjectDoc } from "../engine/types"
 import { emptyDoc } from "../engine/types"
 import type { Project } from "../types/domain.types"
+import { plain } from "../utils/match"
 
 export type Selection = { kind: "entity" | "relationship"; id: string } | null
 export type WorkspaceView = "diagram" | "data" | "query" | "code" | "issues"
@@ -25,6 +26,8 @@ interface WorkspaceState {
   future: ProjectDoc[]
   lastEdit: { key: string; at: number } | null
   selection: Selection
+  /** Typed in the search beside the models. Every view follows it. */
+  search: string
   view: WorkspaceView
   /** The record being followed in the Data view. */
   activeRow: RowRef | null
@@ -40,6 +43,7 @@ interface WorkspaceState {
   undo: () => void
   redo: () => void
   select: (selection: Selection) => void
+  setSearch: (search: string) => void
   setView: (view: WorkspaceView) => void
   setActiveRow: (row: RowRef | null) => void
   describe: (patch: { name?: string; description?: string }) => void
@@ -57,6 +61,7 @@ const blank = {
   future: [],
   lastEdit: null,
   selection: null,
+  search: "",
   view: "diagram" as const,
   activeRow: null,
   saveState: "saved" as const,
@@ -68,6 +73,13 @@ function stillThere(doc: ProjectDoc, selection: Selection): Selection {
   if (!selection) return null
   const list: { id: string }[] = selection.kind === "entity" ? doc.entities : doc.relationships
   return list.some((x) => x.id === selection.id) ? selection : null
+}
+
+/** Drops a selection that the search leaves out, so that the views show what was searched for. */
+function stillFound(doc: ProjectDoc, selection: Selection, search: string): Selection {
+  if (!selection || !plain(search)) return selection
+  const entity = selection.kind === "entity" ? doc.entities.find((e) => e.id === selection.id) : undefined
+  return entity && plain(entity.name).includes(plain(search)) ? selection : null
 }
 
 const rowStillThere = (doc: ProjectDoc, row: RowRef | null) => (row && doc.records[row.entityId]?.some((r) => r.id === row.rowId) ? row : null)
@@ -112,6 +124,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (future[0]) show(future[0], { past: [...past, doc], future: future.slice(1), lastEdit: null })
     },
     select: (selection) => set({ selection }),
+    setSearch: (search) => set((s) => ({ search, selection: stillFound(s.doc, s.selection, search) })),
     setView: (view) => set({ view }),
     setActiveRow: (activeRow) => set({ activeRow }),
     describe: (patch) => set((s) => ({ ...patch, version: s.version + 1, saveState: s.saveState === "conflict" ? "conflict" : "waiting" })),

@@ -1,7 +1,8 @@
 import { Download, FolderDown } from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
 import { CODE_TARGETS, codeText, filePath, generateCode, TARGET_LABEL, type CodeTarget } from "../../engine/codegen"
-import { titleOf } from "../../engine/model"
+import { findDeclaration } from "../../engine/import/source"
+import { entityById, titleOf } from "../../engine/model"
 import type { ProjectDoc } from "../../engine/types"
 import { cn } from "../../utils/cn"
 import { fileName, saveFile } from "../../utils/saveFile"
@@ -37,16 +38,36 @@ interface CodeViewProps {
   /** Code for one relationship, or for everything. */
   relationshipId: string | null
   onRelationship: (id: string | null) => void
+  /** Models that were searched for. Only their files are listed. */
+  found?: ReadonlySet<string> | null
+  /** The model to show: the one chosen in the list, or the best match of a search. */
+  focusId?: string | null
   className?: string
 }
 
-export function CodeView({ doc, onChange, projectName, relationshipId, onRelationship, className }: CodeViewProps) {
+export function CodeView({ doc, onChange, projectName, relationshipId, onRelationship, found = null, focusId = null, className }: CodeViewProps) {
   const [target, setTarget] = useCodeTarget()
   const [chosen, setChosen] = useState<string | null>(null)
   const [line, setLine] = useState<number | null>(null)
   const files = useMemo(() => generateCode(doc, target, relationshipId), [doc, target, relationshipId])
-  const file = files.find((f) => f.name === chosen) ?? files[0]
+  // Choosing another model opens its file, whatever was open before.
+  const [shown, setShown] = useState(focusId)
+  if (focusId !== shown) {
+    setShown(focusId)
+    setChosen(null)
+    setLine(null)
+  }
+  // Prisma and SQL keep all models in one file, which then stays listed.
+  const only = found && files.some((f) => found.has(f.key)) ? found : null
+  const listed = only ? files.filter((f) => only.has(f.key)) : files
+  const file = listed.find((f) => f.name === chosen) ?? listed.find((f) => f.key === focusId) ?? listed[0]
   const text = useMemo(() => (file ? codeText(file) : ""), [file])
+  /** Where the model is, in a file that holds more than one. */
+  const place = useMemo(() => {
+    const name = focusId && file?.key !== focusId ? entityById(doc, focusId)?.name : undefined
+    const at = name ? findDeclaration(text, name) : null
+    return at ? text.slice(0, at.start).split("\n").length : null
+  }, [doc, focusId, file, text])
   const notes = useMemo(() => file?.lines.flatMap((l, i) => (l.note ? [{ line: i + 1, note: l.note, text: l.text.trim() }] : [])) ?? [], [file])
   const noted = useMemo(() => (notes.length > 0 ? notes.map((n) => n.line) : NOTHING), [notes])
 
@@ -109,13 +130,14 @@ export function CodeView({ doc, onChange, projectName, relationshipId, onRelatio
         <FileList
           files={files}
           current={file}
+          only={only}
           onOpen={open}
           onChange={onChange}
           className="shrink-0 border-b max-lg:max-h-48 lg:w-56 lg:border-b-0 lg:border-r"
         />
         <div className="min-h-64 min-w-0 flex-[1.6] bg-surface">
           <Suspense fallback={<EditorSkeleton />}>
-            <CodeEditor value={text} language={file.language} label={`${file.name}, read only`} notedLines={noted} activeLine={line} onLine={pick} />
+            <CodeEditor value={text} language={file.language} label={`${file.name}, read only`} notedLines={noted} activeLine={line ?? place} onLine={pick} />
           </Suspense>
         </div>
         <aside

@@ -6,6 +6,8 @@ export const NODE_WIDTH = 252
 export const HEAD_HEIGHT = 40
 export const ROW_HEIGHT = 28
 export const FOOT_HEIGHT = 26
+/** The space round the models of one folder: at the sides, above for its name, and between two folders. */
+export const FRAME = { side: 32, top: 88, gap: 64 }
 
 /** Ids of the columns that carry a relationship, on either side. */
 export function linkedColumns(doc: ProjectDoc): { fks: Set<string>; targets: Set<string> } {

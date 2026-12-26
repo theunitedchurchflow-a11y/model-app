@@ -1,7 +1,7 @@
 import { ArrowLeftRight } from "lucide-react"
 import { useMemo, useState } from "react"
 import { rowLabel } from "../../engine/linking"
-import { titleOf, TYPE_SHORT, relationshipType } from "../../engine/model"
+import { entityIdsOf, titleOf, TYPE_SHORT, relationshipType } from "../../engine/model"
 import { runQuery, type QueryKind } from "../../engine/query"
 import type { ProjectDoc } from "../../engine/types"
 import { cn } from "../../utils/cn"
@@ -36,19 +36,28 @@ interface QueryViewProps {
   className?: string
   /** Hides the relationship picker, for lessons about one relationship. */
   fixed?: boolean
+  /** Limits the choice to the relationships of these models. */
+  among?: ReadonlySet<string> | null
 }
 
-export function QueryView({ doc, relationshipId, onRelationship, className, fixed = false }: QueryViewProps) {
+export function QueryView({ doc, relationshipId, onRelationship, className, fixed = false, among = null }: QueryViewProps) {
   const [kind, setKind] = useState<QueryKind>("inner")
   const [swapped, setSwapped] = useState(false)
   const [rowId, setRowId] = useState<string | null>(null)
   const [hovered, setHovered] = useState<number | null>(null)
-  const id = doc.relationships.some((r) => r.id === relationshipId) ? relationshipId : (doc.relationships[0]?.id ?? null)
+  const choices = among ? doc.relationships.filter((r) => r.id === relationshipId || entityIdsOf(r).some((e) => among.has(e))) : doc.relationships
+  const id = choices.some((r) => r.id === relationshipId) ? relationshipId : (choices[0]?.id ?? null)
   const result = useMemo(() => (id ? runQuery(doc, { relationshipId: id, kind, swapped, ...(rowId ? { rowId } : {}) }) : null), [doc, id, kind, swapped, rowId])
   // Knowing the first table is needed even when it has no rows and the query cannot run.
   const start = useMemo(() => (id ? runQuery(doc, { relationshipId: id, kind: "inner", swapped })?.tables[0]?.entity : undefined), [doc, id, swapped])
   const startRows = start ? (doc.records[start.id] ?? []) : []
 
+  if (!id && doc.relationships.length > 0)
+    return (
+      <EmptyState className={cn("justify-center", className)} title="Nothing to join here">
+        The models you searched for are not connected to any other.
+      </EmptyState>
+    )
   if (!id)
     return (
       <EmptyState className={cn("justify-center", className)} title="Nothing to join yet">
@@ -67,7 +76,7 @@ export function QueryView({ doc, relationshipId, onRelationship, className, fixe
             value={id}
             onChange={(e) => onRelationship(e.target.value)}
           >
-            {doc.relationships.map((r) => (
+            {choices.map((r) => (
               <option key={r.id} value={r.id}>
                 {titleOf(doc, r)} ({TYPE_SHORT[relationshipType(r)]})
               </option>

@@ -1,4 +1,4 @@
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react"
+import { Handle, Position, useStore, type Node, type NodeProps } from "@xyflow/react"
 import { ChevronsDownUp, ChevronsUpDown, KeyRound, Link2, TriangleAlert } from "lucide-react"
 import { memo } from "react"
 import { cn } from "../../utils/cn"
@@ -15,11 +15,15 @@ export type ModelNodeData = {
 }
 export type ModelFlowNode = Node<ModelNodeData, "model">
 
+/** Below this zoom the columns cannot be read, so the card shows its name in large letters instead. */
+const FAR = 0.45
+
 const HANDLE = "!size-2.5 !border-2 !border-surface !bg-rel-line opacity-0 transition-opacity group-hover/row:opacity-100"
 
 export const ModelNode = memo(function ModelNode({ data, selected }: NodeProps<ModelFlowNode>) {
   const { shape, dimmed, highlighted, problem, connectable, onToggle } = data
   const { entity, rows, hidden, collapsed, junction } = shape
+  const far = useStore((s) => s.transform[2] < FAR)
   return (
     <div
       data-cy={`node-${entity.name}`}
@@ -32,6 +36,14 @@ export const ModelNode = memo(function ModelNode({ data, selected }: NodeProps<M
         dimmed && "opacity-40",
       )}
     >
+      {far && (
+        <span
+          aria-hidden
+          className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-lg bg-surface p-2 text-center text-[32px] font-semibold leading-tight [overflow-wrap:anywhere]"
+        >
+          {entity.name}
+        </span>
+      )}
       {/* Anchors for the many-to-many arc. They are never dragged from. */}
       <Handle id="top" type="source" position={Position.Top} isConnectable={false} className="!pointer-events-none !opacity-0" />
       {/* Where a line ends when its column is missing. */}

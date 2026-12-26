@@ -7,6 +7,7 @@ import type { Issue } from "../../engine/validate"
 import { useTheme } from "../../contexts/ThemeContext"
 import { edgeSpecs, type EdgeSpec } from "./edgeShape"
 import { FIT, linkedColumns, nodeShape } from "./geometry"
+import { FolderFrames } from "./FolderFrames"
 import { KeepInView } from "./KeepInView"
 import { ModelNode, type ModelFlowNode } from "./ModelNode"
 import { RelationshipEdge, type RelationshipFlowEdge } from "./RelationshipEdge"
@@ -38,6 +39,8 @@ interface ErCanvasProps {
   minimap?: boolean
   /** Inside a page that scrolls: the wheel scrolls the page and does not zoom. */
   embedded?: boolean
+  /** Models that were searched for. The others step back, and the view moves to these. */
+  found?: ReadonlySet<string> | null
   children?: ReactNode
 }
 
@@ -58,7 +61,19 @@ function focusFor(doc: ProjectDoc, specs: EdgeSpec[], selection: CanvasSelection
   return { ids, entities, columns }
 }
 
-export function ErCanvas({ doc, selection, onSelect, onMove, onConnect, onToggle, issues, minimap = false, embedded = false, children }: ErCanvasProps) {
+export function ErCanvas({
+  doc,
+  selection,
+  onSelect,
+  onMove,
+  onConnect,
+  onToggle,
+  issues,
+  minimap = false,
+  embedded = false,
+  found = null,
+  children,
+}: ErCanvasProps) {
   const { theme } = useTheme()
   const specs = useMemo(() => edgeSpecs(doc), [doc])
   const focus = useMemo(() => focusFor(doc, specs, selection), [doc, specs, selection])
@@ -77,14 +92,14 @@ export function ErCanvas({ doc, selection, onSelect, onMove, onConnect, onToggle
       ariaLabel: `${entity.name}, ${entity.attributes.length} columns`,
       data: {
         shape: nodeShape(doc, entity, linked),
-        dimmed: focus !== null && !focus.entities.has(entity.id),
+        dimmed: focus ? !focus.entities.has(entity.id) : Boolean(found?.size) && !found!.has(entity.id),
         highlighted: focus?.entities.has(entity.id) && selection?.kind === "relationship" ? focus.columns : null,
         problem: severity.get(entity.id) ?? null,
         connectable: Boolean(onConnect),
         onToggle: onToggle ?? null,
       },
     }))
-  }, [doc, focus, selection, issues, onConnect, onToggle])
+  }, [doc, focus, found, selection, issues, onConnect, onToggle])
 
   // React Flow moves cards many times a second while dragging. The project hears about it once, at the end.
   const [nodes, setNodes] = useState(wanted)
@@ -104,9 +119,14 @@ export function ErCanvas({ doc, selection, onSelect, onMove, onConnect, onToggle
         sourceHandle: spec.logical ? "top" : `${spec.pkId ?? "head"}:${spec.pkSide}`,
         targetHandle: spec.logical ? "top" : `${spec.fkId ?? "head"}:${spec.fkSide}`,
         focusable: false,
-        data: { spec, active: focus?.ids.has(spec.id) ?? false, dimmed: focus !== null && !focus.ids.has(spec.id), onSelect: selectRelationship },
+        data: {
+          spec,
+          active: focus?.ids.has(spec.id) ?? false,
+          dimmed: focus ? !focus.ids.has(spec.id) : Boolean(found?.size) && !found!.has(spec.principalId) && !found!.has(spec.dependentId),
+          onSelect: selectRelationship,
+        },
       })),
-    [specs, focus, selectRelationship],
+    [specs, focus, found, selectRelationship],
   )
 
   const change = useCallback(
@@ -141,7 +161,7 @@ export function ErCanvas({ doc, selection, onSelect, onMove, onConnect, onToggle
       deleteKeyCode={null}
       zoomOnScroll={!embedded}
       preventScrolling={!embedded}
-      minZoom={0.15}
+      minZoom={0.08}
       maxZoom={2}
       fitView
       fitViewOptions={FIT}
@@ -149,7 +169,8 @@ export function ErCanvas({ doc, selection, onSelect, onMove, onConnect, onToggle
     >
       <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
       {minimap && <MiniMap pannable zoomable position="bottom-right" className="!m-3 overflow-hidden rounded-lg border max-md:hidden" />}
-      <KeepInView count={doc.entities.length} focusId={selection?.kind === "entity" ? selection.id : null} />
+      <FolderFrames doc={doc} />
+      <KeepInView count={doc.entities.length} focusId={selection?.kind === "entity" ? selection.id : null} found={found} />
       {children}
     </ReactFlow>
   )

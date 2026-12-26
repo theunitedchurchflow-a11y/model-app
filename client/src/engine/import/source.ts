@@ -7,7 +7,7 @@ export function findDeclaration(source: string, model: string): { start: number;
   // A name that was taken already got a number behind it: `User2`.
   for (const name of new Set([model, model.replace(/\d+$/, "")])) {
     const pattern = new RegExp(
-      `^(?![ \\t]*(?:\\/\\/|--|\\*|\\/\\*)).*?(?:\\b(?:class|record|struct|interface|type|table(?:\\s+if\\s+not\\s+exists)?)\\s+(?:["\`[]?\\w+["\`\\]]?\\.)?["\`[]?(${name})\\b|"(${name})"\\s*:)`,
+      `^(?![ \\t]*(?:\\/\\/|--|\\*|\\/\\*)).*?(?:\\b(?:class|record|struct|interface|type|model|table(?:\\s+if\\s+not\\s+exists)?)\\s+(?:["\`[]?\\w+["\`\\]]?\\.)?["\`[]?(${name})\\b|"(${name})"\\s*:)`,
       "im",
     )
     const found = name ? pattern.exec(source) : null

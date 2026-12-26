@@ -49,7 +49,12 @@ export const RecordTable = memo(function RecordTable({
     [doc, entity.id],
   )
   return (
-    <section data-cy={`table-${entity.name}`} aria-label={`${entity.name} records`} className="w-max max-w-none rounded-lg border bg-surface shadow-card">
+    <section
+      data-cy={`table-${entity.name}`}
+      data-table={entity.id}
+      aria-label={`${entity.name} records`}
+      className="scroll-m-6 w-max max-w-none rounded-lg border bg-surface shadow-card"
+    >
       <header className="flex h-10 items-center gap-2 border-b pl-3 pr-1.5">
         <h3 className="font-semibold">{entity.name}</h3>
         {isJunction(doc, entity.id) && <Badge>junction</Badge>}

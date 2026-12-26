@@ -18,10 +18,11 @@ import { RightPanel } from "../../components/workspace/RightPanel"
 import { TopBar } from "../../components/workspace/TopBar"
 import { useToast } from "../../contexts/ToastContext"
 import { physicalIds } from "../../engine/linking"
-import { isManyToMany, relationshipById } from "../../engine/model"
+import { entityIdsOf, relationshipById } from "../../engine/model"
 import { isCurrent, useAutosave } from "../../hooks/useAutosave"
 import { useIssues } from "../../hooks/useIssues"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
+import { useModelSearch } from "../../hooks/useModelSearch"
 import { useProject } from "../../hooks/useProjects"
 import { useWorkspaceKeys } from "../../hooks/useWorkspaceKeys"
 import { useWorkspace } from "../../stores/workspace.store"
@@ -63,7 +64,10 @@ export default function WorkspacePage() {
 }
 
 function Workspace({ onReload }: { onReload: () => void }) {
-  const { doc, name, view, selection, select, edit, activeRow, setActiveRow, saveState } = useWorkspace()
+  const { doc, name, view, selection, select, edit, activeRow, setActiveRow, saveState, search, setSearch } = useWorkspace()
+  const { models, ids } = useModelSearch()
+  // When nothing matches, the views keep showing everything instead of nothing.
+  const found = ids?.size ? ids : null
   const { notify } = useToast()
   const wide = useMediaQuery("(min-width: 1024px)")
   const [left, setLeft] = useState(wide)
@@ -77,10 +81,9 @@ function Workspace({ onReload }: { onReload: () => void }) {
   const followed = useMemo(() => (relationshipId ? new Set(physicalIds(doc, relationshipId)) : undefined), [doc, relationshipId])
   const involved = useMemo(() => {
     const r = relationshipId ? relationshipById(doc, relationshipId) : undefined
-    if (!r) return undefined
-    // The junction goes between the two tables it joins.
-    return [...new Set(isManyToMany(r) ? [r.leftId, r.junctionId, r.rightId] : [r.principalId, r.dependentId])].filter((x) => x !== null)
-  }, [doc, relationshipId])
+    return r ? entityIdsOf(r) : found ? [...found] : undefined
+  }, [doc, relationshipId, found])
+  const chosenModel = selection?.kind === "entity" ? selection.id : null
   const chooseRelationship = useCallback((id: string | null) => select(id ? { kind: "relationship", id } : null), [select])
   // On a small screen the panels cover the diagram, so choosing something swaps one for the other.
   const [shown, setShown] = useState(selection)
@@ -126,36 +129,58 @@ function Workspace({ onReload }: { onReload: () => void }) {
             onImport={() => setDialog("import")}
           />
         </Panel>
-        <main className="relative min-w-0 flex-1">
-          {view === "diagram" && (
-            <DiagramView issues={issues} onConnect={setDraft} onAddModel={() => setDialog("model")} onImport={() => setDialog("import")} />
+        <main className="flex min-w-0 flex-1 flex-col">
+          {ids && (
+            <p role="status" className="flex flex-wrap items-center gap-x-2 border-b bg-surface px-4 py-1.5 text-[13px] text-fg-muted">
+              {found
+                ? `${found.size} of ${doc.entities.length} models match “${search.trim()}”.`
+                : `No model matches “${search.trim()}”, so everything is shown.`}
+              <button type="button" data-cy="search-clear" className="font-medium text-link hover:underline" onClick={() => setSearch("")}>
+                Clear search
+              </button>
+            </p>
           )}
-          {view === "data" && (
-            <DataPlayground
-              className="h-full"
-              doc={doc}
-              onChange={edit}
-              active={activeRow}
-              onActive={setActiveRow}
-              relationshipIds={followed}
-              entityIds={involved}
-              toolbar={
-                followed && (
-                  <span className="flex items-center gap-1.5 text-[13px] text-fg-muted">
-                    Only the tables of this relationship
-                    <button type="button" data-cy="follow-all" className="font-medium text-link hover:underline" onClick={() => select(null)}>
-                      Show all
-                    </button>
-                  </span>
-                )
-              }
-            />
-          )}
-          {view === "query" && <QueryView className="h-full" doc={doc} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
-          {view === "code" && (
-            <CodeView className="h-full" doc={doc} onChange={edit} projectName={name} relationshipId={relationshipId} onRelationship={chooseRelationship} />
-          )}
-          {view === "issues" && <IssuesView className="h-full" issues={issues} hasModels={doc.entities.length > 0} />}
+          <div className="relative min-h-0 flex-1">
+            {view === "diagram" && (
+              <DiagramView found={found} issues={issues} onConnect={setDraft} onAddModel={() => setDialog("model")} onImport={() => setDialog("import")} />
+            )}
+            {view === "data" && (
+              <DataPlayground
+                className="h-full"
+                doc={doc}
+                onChange={edit}
+                active={activeRow}
+                onActive={setActiveRow}
+                relationshipIds={followed}
+                entityIds={involved}
+                focusId={chosenModel}
+                toolbar={
+                  followed && (
+                    <span className="flex items-center gap-1.5 text-[13px] text-fg-muted">
+                      Only the tables of this relationship
+                      <button type="button" data-cy="follow-all" className="font-medium text-link hover:underline" onClick={() => select(null)}>
+                        Show all
+                      </button>
+                    </span>
+                  )
+                }
+              />
+            )}
+            {view === "query" && <QueryView className="h-full" among={found} doc={doc} relationshipId={relationshipId} onRelationship={chooseRelationship} />}
+            {view === "code" && (
+              <CodeView
+                className="h-full"
+                found={found}
+                focusId={chosenModel ?? (found ? models[0].id : null)}
+                doc={doc}
+                onChange={edit}
+                projectName={name}
+                relationshipId={relationshipId}
+                onRelationship={chooseRelationship}
+              />
+            )}
+            {view === "issues" && <IssuesView className="h-full" among={found} issues={issues} hasModels={doc.entities.length > 0} />}
+          </div>
         </main>
         <Panel side="right" open={right} label="Details" onClose={() => setRight(false)}>
           <RightPanel issues={issues} />

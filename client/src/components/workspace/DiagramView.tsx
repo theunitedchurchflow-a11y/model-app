@@ -1,16 +1,21 @@
 import { ReactFlowProvider } from "@xyflow/react"
 import { Boxes, FileUp, Plus } from "lucide-react"
-import { useCallback } from "react"
-import { attributeById, entityById } from "../../engine/model"
+import { useCallback, useMemo, useState } from "react"
+import { attributeById, entityById, relationshipById, titleOf } from "../../engine/model"
 import type { ProjectDoc } from "../../engine/types"
 import type { Issue } from "../../engine/validate"
 import { useWorkspace } from "../../stores/workspace.store"
 import { CanvasToolbar } from "../canvas/CanvasToolbar"
 import { ErCanvas, type DrawnConnection } from "../canvas/ErCanvas"
-import { autoLayout } from "../canvas/layout"
+import { autoLayout, isTower } from "../canvas/layout"
+import { neighbourhood, partOf } from "../canvas/scope"
+import { ScopeBar } from "../canvas/ScopeBar"
 import { Button } from "../shared/Button"
 import { EmptyState } from "../shared/States"
 import type { RelationshipDraft } from "./RelationshipDialog"
+
+/** With fewer models than this, the whole diagram is easy to look at. */
+const SCOPE_FROM = 10
 
 interface DiagramViewProps {
   issues: Issue[]
@@ -19,6 +24,8 @@ interface DiagramViewProps {
   onAddModel?: () => void
   onImport?: () => void
   embedded?: boolean
+  /** Models to pick out from the rest. */
+  found?: ReadonlySet<string> | null
 }
 
 /** Works out the likely intention behind a drawn line. The dialog then asks before anything is created. */
@@ -31,7 +38,7 @@ function draftFrom(doc: ProjectDoc, c: DrawnConnection): RelationshipDraft {
   return { fromId: c.fromId, toId: c.toId }
 }
 
-export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded = false }: DiagramViewProps) {
+export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded = false, found = null }: DiagramViewProps) {
   const { doc, projectId, selection, select, edit } = useWorkspace()
   const allCollapsed = doc.entities.length > 0 && doc.collapsed.length === doc.entities.length
   const move = useCallback((positions: ProjectDoc["positions"]) => edit((d) => ({ ...d, positions: { ...d.positions, ...positions } })), [edit])
@@ -40,6 +47,28 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
     [edit],
   )
   const connect = useCallback((c: DrawnConnection) => onConnect(draftFrom(useWorkspace.getState().doc, c)), [onConnect])
+  const [folder, setFolder] = useState("")
+  const [onlyConnected, setOnlyConnected] = useState(false)
+  // Each arrangement is a new view, which starts by showing all of it.
+  const [arranged, setArranged] = useState(0)
+
+  const scoped = !embedded && doc.entities.length >= SCOPE_FROM
+  const folders = useMemo(
+    () => [...new Set(Object.values(doc.folders ?? {}))].filter((f) => doc.entities.some((e) => doc.folders?.[e.id] === f)).sort((a, b) => a.localeCompare(b)),
+    [doc],
+  )
+  const connected = scoped && onlyConnected && selection !== null
+  // A search looks through all folders.
+  const inFolder = scoped && !connected && !found && folders.includes(folder)
+  const part = useMemo(() => {
+    if (connected) return partOf(doc, neighbourhood(doc, selection))
+    return inFolder ? partOf(doc, new Set(doc.entities.filter((e) => doc.folders?.[e.id] === folder).map((e) => e.id))) : null
+  }, [doc, connected, inFolder, folder, selection])
+  const chosen = selection?.kind === "entity" ? entityById(doc, selection.id)?.name : undefined
+  const link = selection?.kind === "relationship" ? relationshipById(doc, selection.id) : undefined
+  const arrange = () => edit((d) => ({ ...d, positions: autoLayout(d) }))
+  // In the small view, a click beside the cards would otherwise bring back everything.
+  const choose = useCallback((next: Parameters<typeof select>[0]) => (next || !connected ? select(next) : undefined), [connected, select])
 
   if (doc.entities.length === 0)
     return (
@@ -62,24 +91,49 @@ export function DiagramView({ issues, onConnect, onAddModel, onImport, embedded 
       </EmptyState>
     )
   return (
-    <ReactFlowProvider key={projectId}>
-      <ErCanvas
-        doc={doc}
-        issues={issues}
-        selection={selection}
-        onSelect={select}
-        onMove={move}
-        onConnect={connect}
-        onToggle={toggle}
-        minimap={doc.entities.length > 10}
-        embedded={embedded}
-      >
-        <CanvasToolbar
-          onArrange={() => edit((d) => ({ ...d, positions: autoLayout(d) }))}
-          onToggleAll={() => edit((d) => ({ ...d, collapsed: allCollapsed ? [] : d.entities.map((e) => e.id) }))}
-          allCollapsed={allCollapsed}
+    <div className="relative h-full">
+      {scoped && (
+        <ScopeBar
+          folders={folders}
+          folder={inFolder ? folder : ""}
+          onFolder={(f) => {
+            setFolder(f)
+            setOnlyConnected(false)
+            useWorkspace.getState().setSearch("")
+          }}
+          connected={connected}
+          onConnected={setOnlyConnected}
+          chosen={chosen ?? (link ? titleOf(doc, link) : null)}
+          onArrange={
+            isTower(doc)
+              ? () => {
+                  arrange()
+                  setArranged(arranged + 1)
+                }
+              : undefined
+          }
         />
-      </ErCanvas>
-    </ReactFlowProvider>
+      )}
+      <ReactFlowProvider key={`${projectId}/${arranged}/${connected ? selection.id : inFolder ? folder : ""}`}>
+        <ErCanvas
+          doc={part ?? doc}
+          issues={issues}
+          selection={selection}
+          onSelect={choose}
+          {...(part ? {} : { onMove: move })}
+          onConnect={connect}
+          onToggle={toggle}
+          minimap={(part ?? doc).entities.length > 10}
+          embedded={embedded}
+          found={part ? null : found}
+        >
+          <CanvasToolbar
+            {...(part ? {} : { onArrange: arrange })}
+            onToggleAll={() => edit((d) => ({ ...d, collapsed: allCollapsed ? [] : d.entities.map((e) => e.id) }))}
+            allCollapsed={allCollapsed}
+          />
+        </ErCanvas>
+      </ReactFlowProvider>
+    </div>
   )
 }

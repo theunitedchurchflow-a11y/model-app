@@ -100,6 +100,10 @@ export function ends(doc: ProjectDoc, r: Relationship): { from?: Entity; to?: En
   return { from: entityById(doc, from), to: entityById(doc, to) }
 }
 
+/** The tables that take part. A junction goes between the two that it joins. */
+export const entityIdsOf = (r: Relationship): string[] =>
+  [...new Set(isManyToMany(r) ? [r.leftId, r.junctionId, r.rightId] : [r.principalId, r.dependentId])].filter((id) => id !== null)
+
 export function titleOf(doc: ProjectDoc, r: Relationship): string {
   const { from, to } = ends(doc, r)
   return `${from?.name ?? "Deleted model"} → ${to?.name ?? "Deleted model"}`
