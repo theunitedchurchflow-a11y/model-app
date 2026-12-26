@@ -3,11 +3,11 @@ import { human, plural, sameName, singular, stripId, words } from "./naming"
 import { connect, markJunction } from "./relationshipOps"
 import type { Attribute, Entity, ProjectDoc } from "./types"
 
-/** A relationship the names and types hint at. It is offered to the learner, never applied on its own. */
+/** A relationship or a column that the names and types hint at. It is offered to the learner, never applied on its own. */
 export interface Suggestion {
   /** Stable across edits, so a dismissed suggestion stays dismissed. */
   key: string
-  kind: "foreign-key" | "junction"
+  kind: "foreign-key" | "junction" | "column"
   title: string
   reason: string
   confidence: "high" | "medium"

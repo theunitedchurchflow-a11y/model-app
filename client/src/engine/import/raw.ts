@@ -2,7 +2,7 @@ import { moveFile } from "../folders"
 import { applyCertainJunctions } from "../infer"
 import { entityById, newId, primaryKey } from "../model"
 import { camel, pascal, sameName, singular } from "../naming"
-import { column, freeName } from "../operations"
+import { addAttribute, column, freeName } from "../operations"
 import type { Suggestion } from "../infer"
 import { candidateColumns, connect, ensurePrimaryKey } from "../relationshipOps"
 import type { Attribute, ColumnPair, DataType, DeleteRule, Entity, ProjectDoc } from "../types"
@@ -35,12 +35,14 @@ export interface RawModel {
   links: RawLink[]
   /** Pairs that each hold a list of the other. */
   manyToMany: [string, string][]
+  /** Columns of a type that is not in the source. They are only columns if that type is an enum. */
+  unsure?: { type: string; entity: string; column: Attribute }[]
   warnings: string[]
 }
 
 export interface ImportResult {
   doc: ProjectDoc
-  /** Links the source hints at but does not prove. The learner confirms them. */
+  /** Links and columns the source hints at but does not prove. The learner confirms them. */
   questions: Suggestion[]
   warnings: string[]
 }
@@ -99,6 +101,24 @@ export function buildDoc(raw: RawModel, base: ProjectDoc): ImportResult {
   const imported = { ...doc, entities: doc.entities.slice(base.entities.length) }
   const originalName = new Map(raw.entities.map((r, i) => [r.name, imported.entities[i]]))
   const resolve = (name: string) => originalName.get(name) ?? findEntity(imported, name) ?? findEntity(doc, name)
+
+  for (const type of new Set(raw.unsure?.map((u) => u.type))) {
+    const columns = raw.unsure!.flatMap((u) => {
+      const entity = u.type === type ? originalName.get(u.entity) : undefined
+      return entity ? [{ entity, column: u.column }] : []
+    })
+    const names = columns.map((c) => `${c.entity.name}.${c.column.name}`)
+    const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
+    questions.push({
+      key: `import:type:${type}`,
+      kind: "column",
+      title: `${type} is an enum`,
+      reason: `Keeps ${new Intl.ListFormat("en").format(shown)} as text. Leave this off if ${type} is a class, and add its file instead.`,
+      confidence: "medium",
+      entityIds: [...new Set(columns.map((c) => c.entity.id))],
+      apply: (d) => columns.reduce((next, c) => addAttribute(next, c.entity.id, c.column), d),
+    })
+  }
 
   for (const link of raw.links) {
     const found = { dependent: resolve(link.dependent), principal: resolve(link.principal) }

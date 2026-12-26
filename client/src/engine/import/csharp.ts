@@ -51,6 +51,7 @@ export function parseCsharp(source: string): RawModel {
   const navigations: Navigation[] = []
   const keys = missingKeys("Id", TYPES)
   const skipped = skippedColumns()
+  const unsure: NonNullable<RawModel["unsure"]> = []
   const typeOf = (type: string, bare: string) => (/^byte\[\]\??$/.test(type) ? "binary" : enums.has(bare) ? "string" : TYPES[bare])
   const isOptional = (p: { type: string; attributes: string }) => /\?$|^Nullable</.test(p.type) && !/\[\s*Required/.test(p.attributes)
 
@@ -97,6 +98,10 @@ export function parseCsharp(source: string): RawModel {
         continue
       }
       const type = typeOf(p.type, bare)
+      if (!type && !collection && couldBeEnum(p, bare, members)) {
+        unsure.push({ type: bare, entity: c.name, column: rawColumn(p.name, "string", { nullable: isOptional(p) }) })
+        continue
+      }
       if (!type) {
         skipped.add(p.type, `${c.name}.${p.name}`)
         continue
@@ -125,10 +130,22 @@ export function parseCsharp(source: string): RawModel {
     )
     model.entities.push(keyed)
   }
+  model.unsure = unsure
   model.warnings.push(...skipped.warnings(), ...keys.warnings())
   if (classes.length === 0) model.warnings.push("No classes were found. Paste classes such as: public class Department { public int Id { get; set; } }")
   linkNavigations(model, navigations)
   return model
+}
+
+/**
+ * A type that was not pasted is an enum or a class. A class shows itself: it is virtual, set to `null!`, marked with `[ForeignKey]`,
+ * or stored in an Id column beside it.
+ */
+function couldBeEnum(p: Property, type: string, members: Property[]): boolean {
+  if (!/^(?!I[A-Z])[A-Z]\w*$/.test(type) || type in TYPES) return false
+  if (p.isVirtual || /\[\s*ForeignKey/.test(p.attributes)) return false
+  if (p.start !== undefined) return p.start.startsWith(`${type}.`)
+  return !members.some((o) => sameName(o.name, `${p.name}Id`) || sameName(o.name, `${type}Id`))
 }
 
 const listNames = (text: string) => [...text.matchAll(/nameof\((?:\w+\.)*(\w+)\)|"([^"]+)"/g)].map((m) => m[1] ?? m[2])
@@ -185,14 +202,25 @@ const asProperties = (parameters = "") =>
     .map((m) => `${m[1].replace(/\[\s*property\s*:/g, "[")}public ${m[2]} ${m[3]} { get; }\n`)
     .join("")
 
-function findProperties(body: string) {
-  return [...body.matchAll(/((?:\[[^\]]*\]\s*)*)public\s+(?:(?:virtual|required|override|new)\s+)*([\w.]+(?:<[^>]+>)?(?:\[\])?\??)\s+(\w+)\s*\{\s*get/g)].map(
-    (m) => ({
-      attributes: m[1],
-      type: m[2].replace(/\s/g, "").replace(/^System\./, ""),
-      name: m[3],
-    }),
-  )
+interface Property {
+  attributes: string
+  type: string
+  name: string
+  isVirtual: boolean
+  /** What it is set to: `= Status.Open`. */
+  start: string | undefined
+}
+
+function findProperties(body: string): Property[] {
+  const pattern =
+    /((?:\[[^\]]*\]\s*)*)public\s+((?:(?:virtual|required|override|new)\s+)*)([\w.]+(?:<[^>]+>)?(?:\[\])?\??)\s+(\w+)\s*\{\s*get(?=(?:[^{}]*\}\s*=\s*([^;]*))?)/g
+  return [...body.matchAll(pattern)].map((m) => ({
+    attributes: m[1],
+    type: m[3].replace(/\s/g, "").replace(/^System\./, ""),
+    name: m[4],
+    isVirtual: /\bvirtual\b/.test(m[2]),
+    start: m[5]?.trim(),
+  }))
 }
 
 function linkNavigations(model: RawModel, navigations: Navigation[]): void {

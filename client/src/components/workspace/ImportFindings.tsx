@@ -33,7 +33,16 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
   const models = all.filter((e) => matches(e.name))
   const best = bestMatch(models, needle)
   const links = result.doc.relationships.filter((r) => !known.has(r.id) && matches(titleOf(result.doc, r)))
-  const questions = result.questions.filter((q) => matches(q.title))
+  const questions = result.questions.filter((q) => matches(q.title) || (needle && models.some((m) => q.entityIds.includes(m.id))))
+  const ask = (list: typeof questions) => (
+    <div className="space-y-2.5">
+      {list.map((q) => (
+        <Switch key={q.key} label={q.title} hint={q.reason} checked={accepted.has(q.key)} onChange={(on) => onToggle(q.key, on)} data-cy="import-question" />
+      ))}
+    </div>
+  )
+  const types = questions.filter((q) => q.kind === "column")
+  const hinted = questions.filter((q) => q.kind !== "column")
   const folderOf = (e: Entity) => result.doc.folders?.[e.id] ?? ""
   const folders = [...new Set(models.map(folderOf))].sort((a, b) => a.localeCompare(b))
   const warnings = result.warnings.filter(matches).map((w) => (
@@ -127,22 +136,18 @@ export function ImportFindings({ base, result, accepted, onToggle, onRemoveFolde
           </ul>
         </section>
       )}
-      {questions.length > 0 && (
+      {types.length > 0 && (
         <section>
-          <h3 className="text-[13px] font-semibold">Are these relationships? ({questions.length})</h3>
+          <h3 className="text-[13px] font-semibold">Are these enums? ({types.length})</h3>
+          <p className="mb-2 text-[13px] text-fg-muted">These types are not in your code. Their columns are left out unless you switch them on.</p>
+          {ask(types)}
+        </section>
+      )}
+      {hinted.length > 0 && (
+        <section>
+          <h3 className="text-[13px] font-semibold">Are these relationships? ({hinted.length})</h3>
           <p className="mb-2 text-[13px] text-fg-muted">They are only hinted at, so they are left out unless you switch them on.</p>
-          <div className="space-y-2.5">
-            {questions.map((q) => (
-              <Switch
-                key={q.key}
-                label={q.title}
-                hint={q.reason}
-                checked={accepted.has(q.key)}
-                onChange={(on) => onToggle(q.key, on)}
-                data-cy="import-question"
-              />
-            ))}
-          </div>
+          {ask(hinted)}
         </section>
       )}
       {/* The models come first while someone is looking for one. */}
