@@ -1,5 +1,6 @@
 import {
   CircleAlert,
+  ClipboardList,
   CloudCheck,
   CloudUpload,
   Code2,
@@ -36,6 +37,7 @@ const VIEWS = [
   { value: "query", label: "Query", icon: <Database /> },
   { value: "flow", label: "Flow", icon: <Route /> },
   { value: "code", label: "Code", icon: <Code2 /> },
+  { value: "stories", label: "Stories", icon: <ClipboardList /> },
   { value: "issues", label: "Issues", icon: <ListChecks /> },
 ] as const satisfies readonly { value: WorkspaceView; label: string; icon: ReactNode }[]
 

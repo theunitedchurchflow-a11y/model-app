@@ -22,9 +22,34 @@ export interface ProjectMember {
   email: string
   role: ProjectRole
 }
-export interface AddedMember extends ProjectMember {
+/** What came of sharing a project with an address. */
+export interface AddedPerson {
+  /** Null for someone without an account, who was invited instead of added. */
+  name: string | null
+  email: string
+  role: MemberRole
   /** Whether an email telling them about it went out. */
   emailed: boolean
+  /** Their personal link, when an invitation could not be emailed. */
+  link: string | null
+}
+/** Someone who was invited and has not signed up yet. */
+export interface ProjectInvitation {
+  id: string
+  email: string
+  role: MemberRole
+  expiresAt: string
+}
+export interface InvitationPreview {
+  email: string
+  projectName: string
+  inviterName: string | null
+  hasAccount: boolean
+}
+/** What the sign-in and sign-up pages are given by an invitation link. */
+export interface InvitedState {
+  from: string
+  invited?: { email: string; projectName: string }
 }
 /** What this person may do, and which save is the newest. */
 export interface ProjectAccess {

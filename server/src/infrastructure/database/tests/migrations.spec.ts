@@ -26,7 +26,7 @@ describe("migrations", () => {
   it("undo everything they create", async () => {
     const names = (sql: string[], verb: string) => sql.flatMap((q) => new RegExp(`^${verb} TABLE "relatedb"\\."(\\w+)"`).exec(q)?.[1] ?? []).sort();
     const [up, down] = [await record("up"), await record("down")];
-    expect(names(up, "CREATE")).toHaveLength(9);
+    expect(names(up, "CREATE")).toHaveLength(11);
     expect(names(down, "DROP")).toEqual(names(up, "CREATE"));
     expect(up.some((q) => q.includes('ADD COLUMN "is_admin"'))).toBe(true);
     expect(down.some((q) => q.includes('DROP COLUMN "is_admin"'))).toBe(true);

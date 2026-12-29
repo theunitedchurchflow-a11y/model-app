@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom"
 import { ProjectEndpoints } from "../endpoints/project.endpoints"
 import type { MemberRole } from "../types/domain.types"
 import { useApiMutation, useApiQuery } from "./useApi"
+import { pendingKey } from "./useInvitations"
 
 const keyOf = (projectId: string) => ["project-members", projectId]
 
@@ -9,7 +10,7 @@ export const useMembers = (projectId: string) => useApiQuery(keyOf(projectId), (
 
 export const useAddMember = (projectId: string) =>
   useApiMutation((input: { email: string; role: MemberRole }) => ProjectEndpoints.addMember(projectId, input), {
-    invalidate: [keyOf(projectId)],
+    invalidate: [keyOf(projectId), pendingKey(projectId)],
     silentError: true,
   })
 

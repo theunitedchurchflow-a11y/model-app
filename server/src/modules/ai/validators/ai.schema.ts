@@ -60,6 +60,18 @@ export const designReviewBodySchema = z.object({
   }),
 });
 
+export const userStoriesBodySchema = z.object({
+  body: z.object({
+    name: z.string().trim().max(120),
+    notes: z.string().trim().max(500),
+    /** Who uses the app and what for, in the person's own words. */
+    about: z.string().trim().max(1000).default(""),
+    facts: z.string().min(1).max(AI_LIMITS.facts),
+    tables: z.array(tableName).min(1, "Add a table first").max(PROJECT_LIMITS.entities),
+  }),
+});
+
 export type AskInput = z.infer<typeof askSchema>["body"];
 export type ModelDraftBody = z.infer<typeof modelDraftBodySchema>["body"];
 export type DesignReviewBody = z.infer<typeof designReviewBodySchema>["body"];
+export type UserStoriesBody = z.infer<typeof userStoriesBodySchema>["body"];

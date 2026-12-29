@@ -6,7 +6,8 @@ import { AiService } from "../services/ai.service";
 import { DesignReviewService } from "../services/designReview.service";
 import { ModelDraftService } from "../services/modelDraft.service";
 import { TutorService } from "../services/tutor.service";
-import { askSchema, designReviewBodySchema, modelDraftBodySchema, statusSchema } from "../validators/ai.schema";
+import { UserStoriesService } from "../services/userStories.service";
+import { askSchema, designReviewBodySchema, modelDraftBodySchema, statusSchema, userStoriesBodySchema } from "../validators/ai.schema";
 
 /** Aborts when the browser goes away, so that nobody pays for an answer that no one will read. */
 function abortOnClose(res: Response): AbortSignal {
@@ -31,6 +32,11 @@ export class AiController {
   static async designReview(req: Request, res: Response): Promise<void> {
     const { body } = input(req, designReviewBodySchema);
     res.json(ApiResponse.ok("Design reviewed", await DesignReviewService.Instance.review(actorOf(req), body, abortOnClose(res))));
+  }
+
+  static async userStories(req: Request, res: Response): Promise<void> {
+    const { body } = input(req, userStoriesBodySchema);
+    res.json(ApiResponse.ok("Stories written", await UserStoriesService.Instance.write(actorOf(req), body, abortOnClose(res))));
   }
 
   /** Server-sent events: `delta` { text }, then `done` { model } or `error` { message, reason }. A failure before the first word is ordinary JSON. */

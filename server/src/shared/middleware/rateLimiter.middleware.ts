@@ -22,8 +22,8 @@ export const credentialRateLimiter = limiter(15, 20, "Too many attempts. Try aga
 const perPerson: Partial<Options> = { keyGenerator: (req) => req.actor?.id ?? ipKeyGenerator(req.ip ?? "") };
 
 /**
- * The first slows someone who tries addresses to find out who has an account: adding people who do is not counted.
- * The second counts everything, because each person added gets an email.
+ * The first slows someone who keeps trying addresses that cannot be added. The second counts everything, because each
+ * address gets an email, and because the answer tells whether it has an account.
  */
 export const invitationRateLimiter = [
   limiter(15, 20, "Too many addresses that could not be added. Try again in a few minutes.", { ...perPerson, skipSuccessfulRequests: true }),

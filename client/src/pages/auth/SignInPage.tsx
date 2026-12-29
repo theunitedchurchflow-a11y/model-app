@@ -8,17 +8,22 @@ import { Notice } from "../../components/shared/Display"
 import { Field, Input } from "../../components/shared/Field"
 import { SlowNotice } from "../../components/shared/States"
 import { useSignIn } from "../../hooks/useAuthActions"
+import type { InvitedState } from "../../types/domain.types"
 
 const schema = z.object({ email: z.string().trim().email("Enter a valid email address"), password: z.string().min(1, "Enter your password") })
 type Values = z.infer<typeof schema>
 
 export default function SignInPage() {
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } })
-  const signIn = useSignIn()
   const location = useLocation()
+  const invited = (location.state as InvitedState | null)?.invited
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: invited?.email ?? "", password: "" } })
+  const signIn = useSignIn()
   const { errors } = form.formState
   return (
-    <AuthShell title="Sign in" lead="Pick up your projects and lessons where you left them.">
+    <AuthShell
+      title="Sign in"
+      lead={invited ? `Sign in, and then “${invited.projectName}” opens, which was shared with you.` : "Pick up your projects and lessons where you left them."}
+    >
       <form noValidate onSubmit={form.handleSubmit((v) => signIn.run(v))} className="space-y-4">
         {signIn.error && (
           <Notice tone="danger">

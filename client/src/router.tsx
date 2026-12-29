@@ -34,6 +34,7 @@ export const router = createBrowserRouter([
           { path: "/project/:id", lazy: page(() => import("./pages/workspace/WorkspacePage")) },
         ],
       },
+      { path: "/invite/:token", lazy: page(() => import("./pages/auth/InvitePage")) },
       { path: "*", lazy: page(() => import("./pages/system/NotFoundPage")) },
     ],
   },

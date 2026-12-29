@@ -55,6 +55,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, name, cl
             role="tab"
             aria-selected={active}
             aria-label={item.label}
+            title={item.icon && look === "segment" ? item.label : undefined}
             tabIndex={active ? 0 : -1}
             data-value={item.value}
             data-cy={`${name}-${item.value}`}
@@ -66,7 +67,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, name, cl
             )}
           >
             {item.icon}
-            <span className={item.icon && look === "segment" ? "max-lg:hidden" : ""}>{item.label}</span>
+            <span className={item.icon && look === "segment" ? (active ? "max-lg:hidden" : "max-[1200px]:hidden") : ""}>{item.label}</span>
             {item.badge}
           </button>
         )

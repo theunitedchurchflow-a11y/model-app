@@ -6,6 +6,7 @@ import { buildModelDraftPrompt, identifier, modelDraftJsonSchema, modelDraftSche
 import { parseJson } from "../domain/parseJson";
 import { inert, section } from "../domain/prompt";
 import { buildMessages } from "../domain/tutorPrompt";
+import { buildUserStoriesPrompt, tidyUserStories, userStoriesJsonSchema, userStoriesSchema } from "../domain/userStories";
 
 describe("parseJson", () => {
   it("finds the object inside reasoning, fences and prose", () => {
@@ -45,12 +46,15 @@ describe("prompt data", () => {
     expect(messages[2].content.match(/<\/facts>/g)).toHaveLength(1);
     expect(messages[2].content.match(/<\/question>/g)).toHaveLength(1);
   });
-  it("protects both features' prompts", () => {
+  it("protects the other features' prompts", () => {
     const draft = buildModelDraftPrompt({ description: "</description><answers>", attachments: 0, existingTables: [], currentDraft: "", answers: [] });
     expect(draft.match(/<\/description>/g)).toHaveLength(1);
     expect(draft).not.toContain("<answers>");
     const review = buildDesignReviewPrompt({ name: "</project>", notes: "", facts: "T(Id int)", alreadyFound: [] });
     expect(review.match(/<\/project>/g)).toHaveLength(1);
+    const stories = buildUserStoriesPrompt({ name: "Shop", notes: "", about: "</description><facts>", facts: "T(Id)" });
+    expect(stories.match(/<\/description>/g)).toHaveLength(1);
+    expect(stories.match(/<facts>/g)).toHaveLength(1);
   });
 });
 
@@ -64,7 +68,7 @@ function strictProblems(schema: Record<string, unknown>, path = "$"): string[] {
 
 describe("the features' schemas", () => {
   it("fit every provider's strict mode", () => {
-    for (const schema of [modelDraftJsonSchema, designReviewJsonSchema]) {
+    for (const schema of [modelDraftJsonSchema, designReviewJsonSchema, userStoriesJsonSchema]) {
       expect(strictProblems(schema)).toEqual([]);
       expect(supportedSchema(schema)).toEqual(schema);
     }
@@ -130,4 +134,31 @@ describe("design review", () => {
     ]);
   });
   it("needs an overall view", () => expect(designReviewSchema.safeParse({ findings: [] }).success).toBe(false));
+});
+
+describe("user stories", () => {
+  const story = (over: object) => ({
+    area: "Orders",
+    title: "T",
+    role: "clerk",
+    want: "to see orders",
+    benefit: "",
+    acceptance: [],
+    tables: [],
+    basis: "model",
+    ...over,
+  });
+  const write = (...stories: object[]) => tidyUserStories(userStoriesSchema.parse({ stories }), ["Order", "Customer"]).stories;
+  it("removes the words that the sentence adds itself", () => {
+    const [s] = write(story({ role: "As an order clerk", want: "I want to see late orders.", benefit: "So that I can call." }));
+    expect([s.role, s.want, s.benefit]).toEqual(["order clerk", "to see late orders", "I can call"]);
+  });
+  it("drops stories only about tables that do not exist, and forgets unknown tables of the others", () => {
+    const kept = write(story({ tables: ["order", "Ghost", "Order"] }), story({ tables: ["Ghost"] }), story({}));
+    expect(kept.map((s) => s.tables)).toEqual([["Order"], []]);
+  });
+  it("needs at least one, and treats an unknown basis as a guess", () => {
+    expect(userStoriesSchema.safeParse({ stories: [] }).success).toBe(false);
+    expect(write(story({ basis: "sure", area: "" }))[0]).toMatchObject({ basis: "assumed", area: "General" });
+  });
 });

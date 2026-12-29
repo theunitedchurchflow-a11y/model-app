@@ -11,7 +11,7 @@ import { aiRoutes } from "./modules/ai/routes/ai.routes";
 import { authRoutes, publicAuthRoutes } from "./modules/auth/routes/auth.routes";
 import { healthRoutes } from "./modules/health/routes/health.routes";
 import { progressRoutes } from "./modules/progress/routes/progress.routes";
-import { projectRoutes } from "./modules/projects/routes/project.routes";
+import { projectRoutes, publicInvitationRoutes } from "./modules/projects/routes/project.routes";
 import { authMiddleware } from "./shared/middleware/auth.middleware";
 import { globalErrorHandler, notFoundHandler } from "./shared/middleware/errorHandler.middleware";
 import { apiRateLimiter } from "./shared/middleware/rateLimiter.middleware";
@@ -41,6 +41,7 @@ export function createApp(): Express {
   app.use(env.apiPrefix, healthRoutes); // public, and outside the limiter so Render's probe is never refused
   app.use(env.apiPrefix, apiRateLimiter);
   app.use(env.apiPrefix, publicAuthRoutes);
+  app.use(env.apiPrefix, publicInvitationRoutes);
   app.use(env.apiPrefix, authMiddleware); // the one place the caller is resolved
   for (const routes of [authRoutes, projectRoutes, progressRoutes, aiRoutes]) app.use(env.apiPrefix, routes);
 

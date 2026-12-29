@@ -29,8 +29,14 @@ export class Mailer {
       .sort((a, b) => Number(b.name === provider) - Number(a.name === provider));
   }
 
+  /** Whether there is any way to send. */
+  get ready(): boolean {
+    return this.order().length > 0;
+  }
+
   /** Whether the email went out. Never throws, because what it tells about has already happened. */
   async trySend(message: EmailMessage): Promise<boolean> {
+    if (!this.ready) logger.warn({ provider: this.settings.provider }, "email could not be sent: email is not set up");
     for (const provider of this.order()) {
       try {
         await provider.send(message, this.settings.sender);

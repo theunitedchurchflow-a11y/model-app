@@ -27,7 +27,7 @@ The database may be shared with another application. RelateDB keeps everything i
 
 ## Work on a project together
 
-Open a project and choose **Share**. Add people by the email of their RelateDB account. They need to sign up first. They get an email with the link once email is set up, as described in [docs/email.md](docs/email.md). Without it, tell them yourself.
+Open a project and choose **Share**. Add people by their email. Someone with an account gets access at once, and an email with the link. Someone without one gets an invitation: they create an account through its link, and the project opens. Emails go out once email is set up, as described in [docs/email.md](docs/email.md). Without it, the Share window gives you the link to send yourself.
 
 | Access | What it allows |
 | --- | --- |
@@ -40,7 +40,7 @@ Changes by others appear within about 15 seconds. When two people edit at the sa
 
 ## Switch on AI
 
-AI is optional. It answers questions, drafts models from a description or a picture, and reviews a design. Provider keys are entered in the app, never in `.env`.
+AI is optional. It answers questions, drafts models from a description or a picture, reviews a design, and writes user stories from the models (the **Stories** tab). Provider keys are entered in the app, never in `.env`.
 
 1. Set `AI_KEYS_SECRET` in `server/.env` to at least 32 random characters. It encrypts the saved keys, so keep it: with another secret they cannot be read.
 2. Run `npm --workspace server run migration:run`, then restart the API.

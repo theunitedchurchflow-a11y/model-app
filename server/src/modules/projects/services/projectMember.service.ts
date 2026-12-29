@@ -6,10 +6,13 @@ import type { Actor } from "../../../shared/http/request";
 import { UserRepository } from "../../auth/repositories/user.repository";
 import { canManage, type MemberRole } from "../domain/roles";
 import { sharedProjectEmail } from "../domain/sharedProjectEmail";
-import type { AddedMemberDTO, ProjectMemberDTO } from "../dto/projectMember.dto";
+import type { ProjectInvitationDTO } from "../dto/projectInvitation.dto";
+import type { AddedPersonDTO, ProjectMemberDTO } from "../dto/projectMember.dto";
 import { ProjectRepository } from "../repositories/project.repository";
+import { ProjectInvitationRepository } from "../repositories/projectInvitation.repository";
 import { ProjectMemberRepository } from "../repositories/projectMember.repository";
 import type { AddMemberInput } from "../validators/projectMember.schema";
+import { ProjectInvitationService } from "./projectInvitation.service";
 
 const atEmail = (message: string) => AppError.unprocessable(message, [{ field: "body.email", message }]);
 
@@ -18,7 +21,9 @@ export class ProjectMemberService {
   private constructor(
     private readonly projects = ProjectRepository.Instance,
     private readonly members = ProjectMemberRepository.Instance,
+    private readonly pending = ProjectInvitationRepository.Instance,
     private readonly users = UserRepository.Instance,
+    private readonly inviter = ProjectInvitationService.Instance,
     private readonly mailer = Mailer.Instance,
   ) {}
 
@@ -29,16 +34,32 @@ export class ProjectMemberService {
     return [...(owner ? [{ userId: owner.id, name: owner.name, email: owner.email, role: "owner" as const }] : []), ...members];
   }
 
-  /** Only for people who already have an account: addresses are not verified here, so an invitation could reach the wrong person. */
-  async add(actor: Actor, projectId: string, { email, role }: AddMemberInput): Promise<AddedMemberDTO> {
+  /** Someone with an account gets access at once. Anyone else is invited, and gets it by signing up through the link in their email. */
+  async add(actor: Actor, projectId: string, { email, role }: AddMemberInput): Promise<AddedPersonDTO> {
     const { ownerId, name } = await this.managed(actor, projectId);
-    const [person, count] = await Promise.all([this.users.findByEmail(email), this.members.countOf(projectId)]);
-    if (!person) throw atEmail("No account uses this email. Ask them to sign up first, then add them.");
-    if (person.id === ownerId) throw atEmail(`${person.name} owns this project`);
-    if (count >= PROJECT_LIMITS.members) throw AppError.unprocessable(`A project can be shared with ${PROJECT_LIMITS.members} people at most`);
+    const [person, members, invited] = await Promise.all([
+      this.users.findByEmail(email),
+      this.members.countOf(projectId),
+      this.pending.countPending(projectId, email),
+    ]);
+    if (person?.id === ownerId) throw atEmail(`${person.name} owns this project`);
+    if (members + invited >= PROJECT_LIMITS.members) throw AppError.unprocessable(`A project can be shared with ${PROJECT_LIMITS.members} people at most`);
+    if (!person) return { name: null, email, role, ...(await this.inviter.invite(actor, { project: { id: projectId, name }, email, role })) };
     if (!(await this.members.add(projectId, person.id, role, actor.id))) throw atEmail(`${person.name} already has access`);
+    await this.pending.withdrawEmail(projectId, email);
     const message = sharedProjectEmail({ to: person, from: actor, project: { id: projectId, name }, role, appUrl: env.appUrl });
-    return { userId: person.id, name: person.name, email: person.email, role, emailed: await this.mailer.trySend(message) };
+    return { name: person.name, email: person.email, role, emailed: await this.mailer.trySend(message), link: null };
+  }
+
+  /** The people who were invited and have not signed up yet. */
+  async invitations(actor: Actor, projectId: string): Promise<ProjectInvitationDTO[]> {
+    await this.managed(actor, projectId);
+    return this.pending.pendingOf(projectId);
+  }
+
+  async withdraw(actor: Actor, projectId: string, invitationId: string): Promise<void> {
+    await this.managed(actor, projectId);
+    if (!(await this.pending.withdraw(projectId, invitationId))) throw AppError.notFound("This invitation was already used or withdrawn");
   }
 
   async changeRole(actor: Actor, projectId: string, userId: string, role: MemberRole): Promise<void> {

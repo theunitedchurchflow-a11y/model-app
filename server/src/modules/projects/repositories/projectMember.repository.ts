@@ -1,4 +1,4 @@
-import { BaseRepository } from "../../../shared/repositories/baseRepository";
+import { BaseRepository, type Tx } from "../../../shared/repositories/baseRepository";
 import { User } from "../../auth/entities/user.entity";
 import type { MemberRole } from "../domain/roles";
 import type { ProjectMemberDTO, SharedProject } from "../dto/projectMember.dto";
@@ -38,8 +38,8 @@ export class ProjectMemberRepository extends BaseRepository<ProjectMember> {
   }
 
   /** False when this person was already added. */
-  async add(projectId: string, userId: string, role: MemberRole, addedById: string): Promise<boolean> {
-    const result = await this.repo().createQueryBuilder().insert().values({ projectId, userId, role, addedById }).orIgnore().returning("user_id").execute();
+  async add(projectId: string, userId: string, role: MemberRole, addedById: string | null, tx?: Tx): Promise<boolean> {
+    const result = await this.repo(tx).createQueryBuilder().insert().values({ projectId, userId, role, addedById }).orIgnore().returning("user_id").execute();
     return (result.raw as unknown[]).length > 0;
   }
 

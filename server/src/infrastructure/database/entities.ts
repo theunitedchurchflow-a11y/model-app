@@ -7,7 +7,20 @@ import { Session } from "../../modules/auth/entities/session.entity";
 import { User } from "../../modules/auth/entities/user.entity";
 import { LessonProgress } from "../../modules/progress/entities/lessonProgress.entity";
 import { Project } from "../../modules/projects/entities/project.entity";
+import { ProjectInvitation } from "../../modules/projects/entities/projectInvitation.entity";
 import { ProjectMember } from "../../modules/projects/entities/projectMember.entity";
 
 /** Explicit list: globbing breaks under tsx. */
-export const entities = [User, Session, Project, ProjectMember, LessonProgress, AiCredential, AiUsageLog, AiSettings, AiCreditAccount, AiCreditTransaction];
+export const entities = [
+  User,
+  Session,
+  Project,
+  ProjectMember,
+  ProjectInvitation,
+  LessonProgress,
+  AiCredential,
+  AiUsageLog,
+  AiSettings,
+  AiCreditAccount,
+  AiCreditTransaction,
+];

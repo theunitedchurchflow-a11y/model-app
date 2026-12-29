@@ -1,9 +1,10 @@
-import { UserMinus, UserPlus } from "lucide-react"
+import { UserMinus, UserPlus, X } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { useAuth } from "../../contexts/AuthContext"
+import { usePendingInvitations, useWithdrawInvitation } from "../../hooks/useInvitations"
 import { useAddMember, useChangeMember, useLeaveProject, useMembers, useRemoveMember } from "../../hooks/useMembers"
 import { useWorkspace } from "../../stores/workspace.store"
-import type { AddedMember, MemberRole, ProjectMember } from "../../types/domain.types"
+import type { AddedPerson, MemberRole, ProjectInvitation, ProjectMember } from "../../types/domain.types"
 import { canManage, MEMBER_ROLES, ROLE_LABEL } from "../../utils/roles"
 import { Button, IconButton } from "../shared/Button"
 import { Notice } from "../shared/Display"
@@ -29,6 +30,7 @@ function People({ projectId }: { projectId: string }) {
   const leave = useLeaveProject()
   const [leaving, setLeaving] = useState(false)
   const manage = canManage(role)
+  const invitations = usePendingInvitations(projectId, manage)
   return (
     <div className="space-y-5">
       {manage ? <AddPerson projectId={projectId} /> : <p className="text-fg-muted">The owner and those who can manage it choose who has access.</p>}
@@ -39,6 +41,7 @@ function People({ projectId }: { projectId: string }) {
             {members.data?.map((m) => (
               <Person key={m.userId} projectId={projectId} member={m} me={m.userId === user?.id} manage={manage} />
             ))}
+            {manage && invitations.data?.map((i) => <Invited key={i.id} projectId={projectId} invitation={i} />)}
           </ul>
         </QueryState>
       </section>
@@ -71,7 +74,7 @@ function AddPerson({ projectId }: { projectId: string }) {
   const add = useAddMember(projectId)
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<MemberRole>("editor")
-  const [added, setAdded] = useState<AddedMember | null>(null)
+  const [added, setAdded] = useState<AddedPerson | null>(null)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setAdded(null)
@@ -133,14 +136,43 @@ function AddPerson({ projectId }: { projectId: string }) {
       </p>
       {added && (
         <Notice tone={added.emailed ? "ok" : "warn"}>
-          <span role="status">
-            {added.emailed
-              ? `${added.name} now has access. An email with the link is on its way to ${added.email}.`
-              : `${added.name} now has access, but no email could be sent, so let them know yourself. They find the project in their list, or through the link below.`}
-          </span>
+          <span role="status">{outcomeOf(added)}</span>
+          {added.link && (
+            <span className="mt-1 flex items-center gap-1 font-medium" data-cy="invite-link">
+              Invitation link for {added.email}
+              <CopyButton text={added.link} label="Copy invitation link" />
+            </span>
+          )}
         </Notice>
       )}
     </form>
+  )
+}
+
+function outcomeOf({ name, email, emailed }: AddedPerson): string {
+  if (name === null)
+    return emailed
+      ? `${email} has no account yet, so we emailed an invitation. Once they sign up through it, the project opens for them.`
+      : `${email} has no account yet, and no email could be sent. Send them this link yourself. It lets them sign up and opens the project.`
+  return emailed
+    ? `${name} now has access. An email with the link is on its way to ${email}.`
+    : `${name} now has access, but no email could be sent, so let them know yourself. They find the project in their list, or through the link below.`
+}
+
+/** Someone who has not signed up yet. Adding the same email again sends a new invitation. */
+function Invited({ projectId, invitation: i }: { projectId: string; invitation: ProjectInvitation }) {
+  const withdraw = useWithdrawInvitation(projectId)
+  return (
+    <li className="flex items-center gap-3 px-3 py-2.5" data-cy={`invited-${i.email}`}>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{i.email}</p>
+        <p className="truncate text-[13px] text-fg-muted">Invited, has not signed up yet</p>
+      </div>
+      <span className="shrink-0 text-[13px] text-fg-muted">{ROLE_LABEL[i.role]}</span>
+      <IconButton label={`Withdraw the invitation of ${i.email}`} data-cy="invite-withdraw" disabled={withdraw.loading} onClick={() => withdraw.run(i.id)}>
+        <X />
+      </IconButton>
+    </li>
   )
 }
 

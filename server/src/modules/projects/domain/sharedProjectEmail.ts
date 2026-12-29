@@ -2,7 +2,7 @@ import type { EmailMessage } from "../../../infrastructure/email/emailProvider";
 import { emailLayout, oneLine } from "../../../shared/utils/emailLayout";
 import type { MemberRole } from "./roles";
 
-const MAY: Record<MemberRole, string> = {
+export const MAY: Record<MemberRole, string> = {
   viewer: "You can view it, export it, and make a copy of your own.",
   editor: "You can view and edit it.",
   manager: "You can view and edit it, and choose who else has access.",

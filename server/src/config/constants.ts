@@ -1,6 +1,8 @@
 export const PAGINATION = { defaultLimit: 20, maxLimit: 100 } as const;
 export const BODY_LIMIT = "2mb";
 export const PROJECT_LIMITS = { entities: 200, attributes: 100, relationships: 500, rowsPerEntity: 500, members: 50 } as const;
+/** How long the link in an invitation works. */
+export const INVITATION_DAYS = 14;
 export const AI_LIMITS = {
   question: 1000,
   facts: 24_000,

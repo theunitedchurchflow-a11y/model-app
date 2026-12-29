@@ -2,7 +2,17 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef } from "react"
 import { useAuth } from "../contexts/AuthContext"
 import { AiEndpoints, type AiKeyChanges } from "../endpoints/ai.endpoints"
-import type { AiFeature, AiKeyInput, AiKeyScope, AiProviderId, DesignReview, DesignReviewInput, ModelDraftInput } from "../types/ai.types"
+import type {
+  AiFeature,
+  AiKeyInput,
+  AiKeyScope,
+  AiProviderId,
+  DesignReview,
+  DesignReviewInput,
+  ModelDraftInput,
+  UserStories,
+  UserStoriesInput,
+} from "../types/ai.types"
 import type { Permission } from "../types/domain.types"
 import { tokens } from "../utils/numbers"
 import { useApiMutation, useApiQuery, usePaginatedQuery } from "./useApi"
@@ -102,6 +112,19 @@ export function useModelDraft() {
     },
     { silentError: true, invalidate },
   )
+}
+
+/** The last stories of a project, kept like its review. */
+export function useUserStories(projectId: string | null) {
+  const client = useQueryClient()
+  const queryKey = ["user-stories", projectId]
+  const saved = useQuery<{ result: UserStories; facts: string; about: string }>({ queryKey, queryFn: skipToken, staleTime: Infinity, gcTime: Infinity })
+  const ask = useApiMutation((input: UserStoriesInput) => AiEndpoints.userStories(input), {
+    silentError: true,
+    invalidate,
+    onSuccess: (result, { facts, about }) => client.setQueryData(queryKey, { result, facts, about }),
+  })
+  return { saved: saved.data ?? null, ask }
 }
 
 /** The last review of a project, kept while the app is open, because asking again costs tokens. */

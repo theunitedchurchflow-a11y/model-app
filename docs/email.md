@@ -1,6 +1,6 @@
 # Email
 
-RelateDB sends one kind of email: when a project is shared with someone, they get the link. It is optional. Without it, sharing works and the Share window says that no email was sent.
+RelateDB sends an email when a project is shared with someone. A person with an account gets the link to the project. A person without one gets an invitation, whose link works for 14 days and lets them create an account and open the project. Email is optional. Without it, sharing works and the Share window says that no email was sent.
 
 `EMAIL_PROVIDER` chooses how emails are sent:
 
@@ -12,7 +12,7 @@ RelateDB sends one kind of email: when a project is shared with someone, they ge
 
 With `EMAIL_FALLBACK=true`, the other one is tried when the chosen one fails, if it is set up too. All settings are listed in `server/.env.example`.
 
-**On Render's free plan use `apps_script`.** That plan blocks the SMTP ports.
+**On Render's free plan use `apps_script`.** That plan blocks the SMTP ports. Render asks for the values that `render.yaml` leaves open only when the Blueprint is first created. For a service that already existed, add `EMAIL_APPS_SCRIPT_URL` and `EMAIL_APPS_SCRIPT_TOKEN` yourself, under Environment.
 
 Links in emails start with `APP_URL`. Without it, the first address of `CORS_ORIGINS` is used. A copy that runs on your computer therefore sends links to `localhost`, which only work for you.
 
@@ -53,4 +53,4 @@ function reply(body) {
 }
 ```
 
-Google limits how many people an account can email each day. When an email fails, the API log says `email could not be sent` with the reason.
+Google limits how many people an account can email each day. When an email fails, the API log says `email could not be sent` with the reason. When email is not set up, the log says `Email is off` at the start. Settings are read only at the start, so restart the API after changing them.

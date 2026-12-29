@@ -20,6 +20,7 @@ export const AI_FEATURES = [
   { id: "tutor", label: "Ask the tutor", about: "Answers questions about a relationship, a model or a lesson." },
   { id: "model_draft", label: "Draft models", about: "Turns a description or a picture into tables to review." },
   { id: "design_review", label: "Review a design", about: "Comments on whether a model fits its purpose." },
+  { id: "user_stories", label: "Write user stories", about: "Turns the models of a project into a first backlog." },
 ] as const
 export type AiFeature = (typeof AI_FEATURES)[number]["id"]
 
@@ -135,6 +136,29 @@ export interface ModelDraft extends AiDraftMeta {
   assumptions: string[]
   followUpQuestions: string[]
   imagesIgnored: boolean
+}
+export interface UserStoriesInput {
+  name: string
+  notes: string
+  about: string
+  facts: string
+  tables: string[]
+}
+export interface UserStory {
+  area: string
+  title: string
+  /** Without “As a”, and likewise for the next two, because `storySentence` adds them. */
+  role: string
+  want: string
+  benefit: string
+  acceptance: string[]
+  tables: string[]
+  /** `assumed` when the AI had to guess who wants it, or why. */
+  basis: "model" | "assumed"
+}
+export interface UserStories extends AiDraftMeta {
+  stories: UserStory[]
+  questions: string[]
 }
 export interface DesignReviewInput {
   name: string

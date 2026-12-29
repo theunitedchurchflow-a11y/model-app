@@ -17,6 +17,7 @@ import { LeftSidebar } from "../../components/workspace/LeftSidebar"
 import { Panel } from "../../components/workspace/Panel"
 import { RelationshipDialog, type RelationshipDraft } from "../../components/workspace/RelationshipDialog"
 import { RightPanel } from "../../components/workspace/RightPanel"
+import { StoriesView } from "../../components/workspace/StoriesView"
 import { TopBar } from "../../components/workspace/TopBar"
 import { useToast } from "../../contexts/ToastContext"
 import { physicalIds } from "../../engine/linking"
@@ -197,6 +198,7 @@ function Workspace({ id }: { id: string }) {
                 onRelationship={chooseRelationship}
               />
             )}
+            {view === "stories" && <StoriesView className="h-full" among={found} />}
             {view === "issues" && <IssuesView className="h-full" among={found} issues={issues} hasModels={doc.entities.length > 0} />}
           </div>
         </main>

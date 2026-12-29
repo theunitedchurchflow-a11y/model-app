@@ -8,6 +8,7 @@ import { Notice } from "../../components/shared/Display"
 import { Field, Input } from "../../components/shared/Field"
 import { SlowNotice } from "../../components/shared/States"
 import { useSignUp } from "../../hooks/useAuthActions"
+import type { InvitedState } from "../../types/domain.types"
 
 // Mirrors the server's registerSchema.
 const schema = z
@@ -20,12 +21,16 @@ const schema = z
 type Values = z.infer<typeof schema>
 
 export default function SignUpPage() {
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", password: "" } })
-  const signUp = useSignUp()
   const location = useLocation()
+  const invited = (location.state as InvitedState | null)?.invited
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: "", email: invited?.email ?? "", password: "" } })
+  const signUp = useSignUp()
   const { errors } = form.formState
   return (
-    <AuthShell title="Create your account" lead="Your projects and lesson progress are saved to it.">
+    <AuthShell
+      title="Create your account"
+      lead={invited ? `Then “${invited.projectName}” opens, which was shared with you.` : "Your projects and lesson progress are saved to it."}
+    >
       <form noValidate onSubmit={form.handleSubmit((v) => signUp.run(v))} className="space-y-4">
         {signUp.error && (
           <Notice tone="danger">
@@ -35,8 +40,8 @@ export default function SignUpPage() {
         <Field label="Name" error={errors.name?.message ?? signUp.fieldErrors.name}>
           {(p) => <Input {...p} autoComplete="name" data-cy="name" {...form.register("name")} />}
         </Field>
-        <Field label="Email" error={errors.email?.message ?? signUp.fieldErrors.email}>
-          {(p) => <Input {...p} type="email" autoComplete="email" data-cy="email" {...form.register("email")} />}
+        <Field label="Email" hint={invited && "The invitation was sent to this address."} error={errors.email?.message ?? signUp.fieldErrors.email}>
+          {(p) => <Input {...p} type="email" autoComplete="email" readOnly={Boolean(invited)} data-cy="email" {...form.register("email")} />}
         </Field>
         <Field label="Password" hint="At least 8 characters." error={errors.password?.message ?? signUp.fieldErrors.password}>
           {(p) => <Input {...p} type="password" autoComplete="new-password" data-cy="password" {...form.register("password")} />}

@@ -19,6 +19,7 @@ aiRoutes.get("/ai/status", use, validate(s.statusSchema), A.status);
 aiRoutes.post("/ai/ask", use, aiRateLimiter, validate(s.askSchema), A.ask);
 aiRoutes.post("/ai/model-draft", use, aiRateLimiter, validate(s.modelDraftBodySchema), A.modelDraft);
 aiRoutes.post("/ai/design-review", use, aiRateLimiter, validate(s.designReviewBodySchema), A.designReview);
+aiRoutes.post("/ai/user-stories", use, aiRateLimiter, validate(s.userStoriesBodySchema), A.userStories);
 
 function keyRoutes(base: string, permission: Permission, scope: AiKeyScope): void {
   const K = aiKeysController(scope);

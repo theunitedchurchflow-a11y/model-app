@@ -39,6 +39,8 @@ Changes are saved about a second after the last one. Every save carries the `rev
 
 Routes, validators, controllers, services and repositories, grouped by module under `server/src/modules`. Each response has the envelope `{ success, message, statusCode, data, errors, meta? }`. Every progress query is limited to the signed-in user. Every project query is limited to the owner and the people in `project_members`, whose `role` is `viewer`, `editor` or `manager`. The rights are checked in the queries and services of `modules/projects`. The client hides what someone may not do, but that is only for convenience.
 
+Someone without an account is invited through `project_invitations`. Emails are not verified at sign-up, so signing up with an invited address gives no access by itself. It takes the secret link from the email, of which only a hash is stored, and an account with the address it was sent to.
+
 Passwords are stored as salted scrypt hashes. A session is a random token, of which only a hash is stored. It is sent as a bearer token, so there are no cookies to protect from cross-site requests.
 
 ## AI
@@ -48,7 +50,7 @@ Optional, and off until someone saves a provider key. The teaching steps, explan
 ### Rules
 
 - **The engine is the judge.** AI explains, drafts and advises. The tutor gets the engine's facts and may not contradict them. A design review sits apart from the issues, and never calls anything an error.
-- **Nothing is applied without a person.** A model draft goes through `buildDoc`, like pasted code, and is added only from the preview.
+- **Nothing is applied without a person.** A model draft goes through `buildDoc`, like pasted code, and is added only from the preview. User stories are not saved: they are copied or downloaded, and a story the AI had to guess is marked as assumed.
 - **Feature code calls `AiService` and nothing else.** It never sees an SDK, a key or a vendor's error.
 
 ### How a request runs

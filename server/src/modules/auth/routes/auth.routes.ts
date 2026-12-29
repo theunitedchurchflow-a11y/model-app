@@ -4,7 +4,7 @@ import { validate } from "../../../shared/middleware/validate.middleware";
 import { AuthController as A } from "../controllers/auth.controller";
 import * as s from "../validators/auth.schema";
 
-/** Mounted before the auth middleware: these are the only routes, besides health, that work without a session. */
+/** Mounted before the auth middleware. Besides these, only health and the preview of an invitation work without a session. */
 export const publicAuthRoutes = Router();
 publicAuthRoutes.post("/auth/register", credentialRateLimiter, validate(s.registerSchema), A.register);
 publicAuthRoutes.post("/auth/login", credentialRateLimiter, validate(s.loginSchema), A.login);

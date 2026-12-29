@@ -18,6 +18,8 @@ import type {
   DesignReviewInput,
   ModelDraft,
   ModelDraftInput,
+  UserStories,
+  UserStoriesInput,
 } from "../types/ai.types"
 
 export interface AskInput {
@@ -37,6 +39,7 @@ export const AiEndpoints = {
   status: (feature?: AiFeature) => wrapCall<AiStatus>("GET", "/ai/status", { feature }),
   modelDraft: (input: ModelDraftInput, signal: AbortSignal) => wrapCall<ModelDraft>("POST", "/ai/model-draft", input, { timeout: SLOW, signal }),
   designReview: (input: DesignReviewInput) => wrapCall<DesignReview>("POST", "/ai/design-review", input, { timeout: SLOW }),
+  userStories: (input: UserStoriesInput) => wrapCall<UserStories>("POST", "/ai/user-stories", input, { timeout: SLOW }),
 
   keys: (scope: AiKeyScope) => wrapCall<{ storageReady: boolean; keys: AiKey[] }>("GET", `${base(scope)}/credentials`),
   keyUsage: (scope: AiKeyScope, since: string) => wrapCall<AiKeyUsage[]>("GET", `${base(scope)}/key-usage`, { since }),
