@@ -135,6 +135,14 @@ describe("resolveFor", () => {
     expect(await service.resolveFor(person("u3"))).toMatchObject({ keyId: "app" });
   });
 
+  it("tells keys that no longer open from having none", async () => {
+    const old = storedKey({ id: "old", keyCiphertext: seal(KEY, "another secret", contextOf(null)) });
+    expect(await build([old]).service.statusFor(person())).toMatchObject({ available: false, unreadable: true });
+    expect(await build([]).service.statusFor(person())).toMatchObject({ available: false, unreadable: false });
+    expect(await build([old, app]).service.statusFor(person())).toMatchObject({ unreadable: true });
+    expect(await build([app]).service.statusFor(person())).toMatchObject({ available: true, unreadable: false });
+  });
+
   it("is off without the secret", async () => {
     const { service } = build([app], { configured: false });
     expect(await service.resolveFor(person())).toBeNull();

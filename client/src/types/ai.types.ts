@@ -69,6 +69,8 @@ export interface AiStatus {
   providerLabel: string | null
   model: string | null
   storageReady: boolean
+  /** Keys are saved, but this server cannot open them. Missing from an older server. */
+  unreadable?: boolean
   /** Null when nothing is counted: on a personal key, or with metering off. */
   credits: { balance: number } | null
 }

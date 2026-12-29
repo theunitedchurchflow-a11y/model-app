@@ -32,10 +32,17 @@ export function AiGate({ feature, className, children }: { feature: AiFeature; c
       ? ["AI is not switched on.", "This server cannot store AI keys yet. Whoever runs it has to set AI_KEYS_SECRET first."]
       : s.available
         ? ["You have no AI tokens left.", "Ask an admin for more, or add your own API key. Requests on your own key are never counted."]
-        : [
-            "AI is not switched on yet.",
-            isAdmin ? "Add an API key for everyone, or one only for you." : "Add your own API key from Anthropic, OpenAI, Google or Ollama to use it.",
-          ]
+        : s.unreadable
+          ? [
+              "The saved AI key can’t be read.",
+              isAdmin
+                ? "It was saved with a different AI_KEYS_SECRET than this server has. Set that secret on this server, or enter the key again."
+                : "Ask an admin to enter it again, or add your own API key.",
+            ]
+          : [
+              "AI is not switched on yet.",
+              isAdmin ? "Add an API key for everyone, or one only for you." : "Add your own API key from Anthropic, OpenAI, Google or Ollama to use it.",
+            ]
   return (
     <>
       <div className={className}>

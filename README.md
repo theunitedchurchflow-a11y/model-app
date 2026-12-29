@@ -42,7 +42,7 @@ Changes by others appear within about 15 seconds. When two people edit at the sa
 
 AI is optional. It answers questions, drafts models from a description or a picture, reviews a design, and writes user stories from the models (the **Stories** tab). Provider keys are entered in the app, never in `.env`.
 
-1. Set `AI_KEYS_SECRET` in `server/.env` to at least 32 random characters. It encrypts the saved keys, so keep it: with another secret they cannot be read.
+1. Set `AI_KEYS_SECRET` in `server/.env` to at least 32 random characters. It encrypts the saved keys, so keep it: with another secret they cannot be read. Two servers that share a database, such as your computer and Render, need the same one.
 2. Run `npm --workspace server run migration:run`, then restart the API.
 3. Sign up in the app, then make that account an admin: `npm --workspace server run admin:grant -- you@example.com`. Reload the page.
 4. Open **AI settings** in the account menu. Under **For everyone**, add a key from Anthropic, OpenAI, Google or Ollama.

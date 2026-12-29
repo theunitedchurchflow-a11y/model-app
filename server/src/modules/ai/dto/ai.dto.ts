@@ -58,6 +58,8 @@ export interface AiKeyStatus {
   providerLabel: string | null;
   model: string | null;
   storageReady: boolean;
+  /** Keys are saved, but none opens, because AI_KEYS_SECRET is not the one they were saved with. */
+  unreadable: boolean;
 }
 
 export interface AiStatusDTO extends AiKeyStatus {

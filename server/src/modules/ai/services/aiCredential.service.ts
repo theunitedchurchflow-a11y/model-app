@@ -178,6 +178,8 @@ export class AiCredentialService {
 
   async statusFor(actor: Actor, feature?: AiFeature): Promise<AiKeyStatus> {
     const found = await this.resolveFor(actor, feature);
+    // One of the saved keys is always in use, so finding none while some are saved means that they did not open.
+    const unreadable = !found && this.secret.configured && (await Promise.all([this.keys.listFor(actor.id), this.keys.listFor(null)])).flat().length > 0;
     return {
       available: found !== null,
       source: found?.source ?? null,
@@ -185,6 +187,7 @@ export class AiCredentialService {
       providerLabel: found && AI_PROVIDER_LABELS[found.provider],
       model: found?.model ?? null,
       storageReady: this.secret.configured,
+      unreadable,
     };
   }
 

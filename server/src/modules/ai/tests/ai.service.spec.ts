@@ -31,6 +31,7 @@ function build(provider: AiProvider, { key = resolved() as ResolvedCredential | 
       providerLabel: "OpenAI",
       model: "main",
       storageReady: true,
+      unreadable: false,
     }),
   };
   return { ai: new AiService(keys, log, () => provider, money.charger), log, money, backupsFor };
