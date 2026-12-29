@@ -4,7 +4,8 @@ import { AiProviderError, kindFromStatus, messageOf, type AiProvider } from "./a
 import { checkServerAddress, OLLAMA_CLOUD } from "./serverAddress";
 
 const DEFAULT_CONTEXT = 4096;
-const MAX_CONTEXT = 32_768;
+/** Room for the longest prompt, a project of the largest size for user stories, and its reply. */
+const MAX_CONTEXT = 65_536;
 const TOKENS_PER_IMAGE = 1500;
 
 /** The SDK has no timeout. A redirect is refused, because it could lead to an address that was never checked. */

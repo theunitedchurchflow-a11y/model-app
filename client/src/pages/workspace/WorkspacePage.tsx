@@ -198,7 +198,7 @@ function Workspace({ id }: { id: string }) {
                 onRelationship={chooseRelationship}
               />
             )}
-            {view === "stories" && <StoriesView className="h-full" among={found} />}
+            {view === "stories" && <StoriesView className="h-full" chosen={chosenModel} among={found} />}
             {view === "issues" && <IssuesView className="h-full" among={found} issues={issues} hasModels={doc.entities.length > 0} />}
           </div>
         </main>

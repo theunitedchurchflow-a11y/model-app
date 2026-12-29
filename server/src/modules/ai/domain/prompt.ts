@@ -1,6 +1,7 @@
 /** Every tag any prompt uses. A new prompt adds its tags here, or `inert` cannot protect them. */
 const PROMPT_TAGS = [
   "facts",
+  "focus",
   "question",
   "project",
   "description",

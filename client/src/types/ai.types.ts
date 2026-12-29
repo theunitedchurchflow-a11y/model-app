@@ -144,7 +144,10 @@ export interface UserStoriesInput {
   notes: string
   about: string
   facts: string
+  /** What the stories may be about. */
   tables: string[]
+  /** Whether these were chosen out of a larger project. */
+  focused: boolean
 }
 export interface UserStory {
   area: string

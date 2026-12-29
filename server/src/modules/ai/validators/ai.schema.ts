@@ -66,8 +66,11 @@ export const userStoriesBodySchema = z.object({
     notes: z.string().trim().max(500),
     /** Who uses the app and what for, in the person's own words. */
     about: z.string().trim().max(1000).default(""),
-    facts: z.string().min(1).max(AI_LIMITS.facts),
+    facts: z.string().min(1).max(AI_LIMITS.storyFacts),
+    /** What the stories may be about. */
     tables: z.array(tableName).min(1, "Add a table first").max(PROJECT_LIMITS.entities),
+    /** The person chose these tables out of a larger project, so stories about others are unwanted. */
+    focused: z.boolean().default(false),
   }),
 });
 

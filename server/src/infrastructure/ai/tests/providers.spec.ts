@@ -80,7 +80,7 @@ describe("Ollama", () => {
   it("asks for a longer window when the prompt needs one", () => {
     expect(ollama.contextFor(100, 100)).toBeUndefined();
     expect(ollama.contextFor(30_000, 2000)).toBe(12_288);
-    expect(ollama.contextFor(900_000, 2000)).toBe(32_768);
+    expect(ollama.contextFor(900_000, 2000)).toBe(65_536);
   });
 
   it("refuses redirects", async () => {

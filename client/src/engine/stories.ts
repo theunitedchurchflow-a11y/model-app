@@ -4,7 +4,7 @@ import { article } from "./naming"
 import type { ProjectDoc } from "./types"
 
 /** The server takes no more than this. */
-export const MAX_STORY_FACTS = 24_000
+export const MAX_STORY_FACTS = 100_000
 
 /**
  * The model in as few words as stories need: no column types, so that a large project still fits.

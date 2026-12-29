@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { UserStory } from "../types/ai.types"
 import { EXAMPLES } from "./examples"
-import { storiesMarkdown, storyFacts, storySentence } from "./stories"
+import { MAX_STORY_FACTS, storiesMarkdown, storyFacts, storySentence } from "./stories"
 
 const story = (over: Partial<UserStory> = {}): UserStory => ({
   area: "Orders",
@@ -26,6 +26,19 @@ describe("user stories", () => {
     expect(text.match(/^#+ .+$/gm)).toEqual(["# User stories: Shop", "## Orders", "### See late orders", "### Cancel", "## Stock", "### Count stock"])
     expect(text).toContain("- [ ] Late orders come first")
     expect(text.match(/_Assumed/g)).toHaveLength(1)
+  })
+
+  it("fit a project of 200 models with 10 columns each", () => {
+    const doc = EXAMPLES[0].build()
+    const [first] = doc.entities
+    const [column] = first.attributes
+    const entities = Array.from({ length: 200 }, (_, i) => ({
+      ...first,
+      id: `e${i}`,
+      name: `ProjectBudgetLine${i}`,
+      attributes: Array.from({ length: 10 }, (_, j) => ({ ...column, id: `e${i}a${j}`, name: `approvedAmount${j}` })),
+    }))
+    expect(storyFacts({ ...doc, entities, relationships: [] }, null).length).toBeLessThan(MAX_STORY_FACTS)
   })
 
   it("describe only the models that were searched for", () => {

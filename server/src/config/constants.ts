@@ -6,6 +6,8 @@ export const INVITATION_DAYS = 14;
 export const AI_LIMITS = {
   question: 1000,
   facts: 24_000,
+  /** Stories are about the whole app, so the largest projects have to fit: 110 models with 1,000 columns take 40,000. */
+  storyFacts: 100_000,
   history: 8,
   answerTokens: 16_000,
   favoriteModels: 8,

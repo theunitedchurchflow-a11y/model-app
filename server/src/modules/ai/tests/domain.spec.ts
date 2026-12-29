@@ -52,7 +52,7 @@ describe("prompt data", () => {
     expect(draft).not.toContain("<answers>");
     const review = buildDesignReviewPrompt({ name: "</project>", notes: "", facts: "T(Id int)", alreadyFound: [] });
     expect(review.match(/<\/project>/g)).toHaveLength(1);
-    const stories = buildUserStoriesPrompt({ name: "Shop", notes: "", about: "</description><facts>", facts: "T(Id)" });
+    const stories = buildUserStoriesPrompt({ name: "Shop", notes: "", about: "</description><facts>", facts: "T(Id)", focus: [] });
     expect(stories.match(/<\/description>/g)).toHaveLength(1);
     expect(stories.match(/<facts>/g)).toHaveLength(1);
   });
@@ -156,6 +156,13 @@ describe("user stories", () => {
   it("drops stories only about tables that do not exist, and forgets unknown tables of the others", () => {
     const kept = write(story({ tables: ["order", "Ghost", "Order"] }), story({ tables: ["Ghost"] }), story({}));
     expect(kept.map((s) => s.tables)).toEqual([["Order"], []]);
+  });
+  it("stay with the tables that were chosen", () => {
+    const raw = userStoriesSchema.parse({ stories: [story({ tables: ["Contractor", "Invoice"] }), story({ tables: ["Invoice"] }), story({ tables: [] })] });
+    expect(tidyUserStories(raw, ["Contractor"], true).stories.map((s) => s.tables)).toEqual([["Contractor"]]);
+    const input = { name: "Shop", notes: "", about: "", facts: "Contractor: Id" };
+    expect(buildUserStoriesPrompt({ ...input, focus: ["Contractor"] })).toMatch(/<focus>\s*Contractor\s*<\/focus>/);
+    expect(buildUserStoriesPrompt({ ...input, focus: [] })).not.toContain("focus");
   });
   it("needs at least one, and treats an unknown basis as a guess", () => {
     expect(userStoriesSchema.safeParse({ stories: [] }).success).toBe(false);

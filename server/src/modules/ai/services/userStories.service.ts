@@ -20,18 +20,18 @@ export class UserStoriesService {
   static Instance = new UserStoriesService();
   constructor(private readonly ai: Pick<AiService, "generateJson"> = AiService.Instance) {}
 
-  async write(actor: Actor, { tables, ...input }: UserStoriesBody, signal?: AbortSignal): Promise<UserStoriesDTO> {
+  async write(actor: Actor, { tables, focused, ...input }: UserStoriesBody, signal?: AbortSignal): Promise<UserStoriesDTO> {
     const { data, provider, model, creditsCharged } = await this.ai.generateJson(actor, {
       feature: "user_stories",
       system: USER_STORIES_SYSTEM,
-      prompt: buildUserStoriesPrompt(input),
+      prompt: buildUserStoriesPrompt({ ...input, focus: focused ? tables : [] }),
       schema: userStoriesSchema,
       schemaName: "user_stories",
       jsonSchema: userStoriesJsonSchema,
       timeoutMs: AI_LIMITS.draftTimeoutMs,
       signal,
     });
-    const tidy = tidyUserStories(data, tables);
+    const tidy = tidyUserStories(data, tables, focused);
     if (tidy.stories.length === 0)
       throw new AiRequestError("The AI wrote no story that fits your models. Say who uses the app, then try again.", 502, "bad_output");
     return { ...tidy, provider, model, creditsCharged };

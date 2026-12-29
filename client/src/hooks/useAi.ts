@@ -118,11 +118,11 @@ export function useModelDraft() {
 export function useUserStories(projectId: string | null) {
   const client = useQueryClient()
   const queryKey = ["user-stories", projectId]
-  const saved = useQuery<{ result: UserStories; facts: string; about: string }>({ queryKey, queryFn: skipToken, staleTime: Infinity, gcTime: Infinity })
+  const saved = useQuery<{ result: UserStories; input: UserStoriesInput }>({ queryKey, queryFn: skipToken, staleTime: Infinity, gcTime: Infinity })
   const ask = useApiMutation((input: UserStoriesInput) => AiEndpoints.userStories(input), {
     silentError: true,
     invalidate,
-    onSuccess: (result, { facts, about }) => client.setQueryData(queryKey, { result, facts, about }),
+    onSuccess: (result, input) => client.setQueryData(queryKey, { result, input }),
   })
   return { saved: saved.data ?? null, ask }
 }

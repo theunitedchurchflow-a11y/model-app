@@ -3,7 +3,7 @@ import { useMemo, useState } from "react"
 import { byArea, MAX_STORY_FACTS, storiesMarkdown, storyFacts, storySentence } from "../../engine/stories"
 import { useUserStories } from "../../hooks/useAi"
 import { useWorkspace } from "../../stores/workspace.store"
-import type { UserStory } from "../../types/ai.types"
+import type { UserStoriesInput, UserStory } from "../../types/ai.types"
 import { cn } from "../../utils/cn"
 import { tokens } from "../../utils/numbers"
 import { fileName, saveFile } from "../../utils/saveFile"
@@ -11,17 +11,23 @@ import { AiGate } from "../ai/AiGate"
 import { Button } from "../shared/Button"
 import { Badge, Notice } from "../shared/Display"
 import { Field, Textarea } from "../shared/Field"
+import { Tabs } from "../shared/Navigation"
 import { CopyButton } from "../shared/SqlBlock"
 import { EmptyState, Skeleton } from "../shared/States"
 
 interface StoriesViewProps {
-  /** Limits the stories to these models. */
+  /** The model that is open. The stories are about it, unless the person asks for more. */
+  chosen: string | null
+  /** The models that were searched for. */
   among: ReadonlySet<string> | null
   className?: string
 }
 
+/** From this many models on, the stories of the whole app stay general, so the page says how to get more. */
+const LARGE_PROJECT = 40
+
 /** What people want to do with the app, written by AI from the models. */
-export function StoriesView({ among, className }: StoriesViewProps) {
+export function StoriesView({ chosen, among, className }: StoriesViewProps) {
   const hasModels = useWorkspace((s) => s.doc.entities.length > 0)
   return (
     <div className={cn("scroll-slim overflow-y-auto", className)}>
@@ -34,7 +40,7 @@ export function StoriesView({ among, className }: StoriesViewProps) {
             </p>
           </header>
           <AiGate feature="user_stories">
-            <Stories among={among} />
+            <Stories chosen={chosen} among={among} />
           </AiGate>
         </div>
       ) : (
@@ -46,14 +52,24 @@ export function StoriesView({ among, className }: StoriesViewProps) {
   )
 }
 
-function Stories({ among }: { among: ReadonlySet<string> | null }) {
+const count = (n: number) => `${n} ${n === 1 ? "model" : "models"}`
+const subject = ({ focused, tables }: Pick<UserStoriesInput, "focused" | "tables">) =>
+  !focused ? "the whole project" : tables.length === 1 ? tables[0] : `${count(tables.length)} you searched for`
+
+function Stories({ chosen, among }: Pick<StoriesViewProps, "chosen" | "among">) {
   const { projectId, name, description, doc, select, setView } = useWorkspace()
   const { saved, ask } = useUserStories(projectId)
-  const [about, setAbout] = useState(saved?.about ?? "")
-  const facts = useMemo(() => storyFacts(doc, among), [doc, among])
+  const [about, setAbout] = useState(saved?.input.about ?? "")
+  // Kept with the model it was switched for, so that opening another model is about that one again.
+  const [widened, setWidened] = useState<string | null>(null)
+  const open = doc.entities.find((e) => e.id === chosen)
+  const only = open && widened !== open.id ? open.id : null
+  const scope = useMemo(() => (only ? new Set([only]) : among), [only, among])
+  const facts = useMemo(() => storyFacts(doc, scope), [doc, scope])
   const tooLarge = facts.length > MAX_STORY_FACTS
-  const models = among ? doc.entities.filter((e) => among.has(e.id)) : doc.entities
-  const send = () => ask.run({ name, notes: description, about: about.trim(), facts, tables: models.map((e) => e.name) })
+  const models = scope ? doc.entities.filter((e) => scope.has(e.id)) : doc.entities
+  const input = { facts, tables: models.map((e) => e.name), focused: scope !== null }
+  const send = () => ask.run({ name, notes: description, about: about.trim(), ...input })
   const show = (table: string) => {
     const entity = doc.entities.find((e) => e.name === table)
     if (!entity) return
@@ -64,6 +80,22 @@ function Stories({ among }: { among: ReadonlySet<string> | null }) {
   const markdown = result ? storiesMarkdown(name, result.stories) : ""
   return (
     <div className="space-y-4" aria-live="polite">
+      {open && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="font-medium">Write stories for</span>
+          <Tabs
+            look="segment"
+            label="Write stories for"
+            name="stories-scope"
+            items={[
+              { value: "one", label: open.name },
+              { value: "more", label: among ? `${count(among.size)} you searched for` : `All ${count(doc.entities.length)}` },
+            ]}
+            value={only ? "one" : "more"}
+            onChange={(v) => setWidened(v === "more" ? open.id : null)}
+          />
+        </div>
+      )}
       <Field
         label="Who uses the app, and what for?"
         hint="Optional, but it makes the stories much better. Leave out real people’s details: this is sent to the AI provider."
@@ -88,10 +120,12 @@ function Stories({ among }: { among: ReadonlySet<string> | null }) {
           {ask.loading
             ? "Reading your models. This can take a minute."
             : tooLarge
-              ? "These are too many models to read at once. Search the models for one part of the app, and write its stories."
-              : among
-                ? `Only for the ${models.length} ${models.length === 1 ? "model" : "models"} you searched for.`
-                : ""}
+              ? "These are too many models to read at once. Open one model, or search for one part of the app."
+              : scope
+                ? `Only about ${subject(input)}.`
+                : models.length >= LARGE_PROJECT
+                  ? `Covers all ${models.length} models in up to 25 stories. For more detail, open one model, or search for one part of the app.`
+                  : ""}
         </span>
       </div>
       {ask.error && (
@@ -102,7 +136,11 @@ function Stories({ among }: { among: ReadonlySet<string> | null }) {
       {ask.loading && <Skeleton className="h-24" />}
       {result && !ask.loading && (
         <>
-          {saved.facts !== facts && <Notice tone="warn">The models have changed since these stories were written, or you searched for others.</Notice>}
+          {subject(saved.input) !== subject(input) ? (
+            <Notice>These stories are about {subject(saved.input)}. Writing again replaces them.</Notice>
+          ) : (
+            saved.input.facts !== facts && <Notice tone="warn">The models have changed since these stories were written.</Notice>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
             <p className="text-fg-muted">
               {result.stories.length} {result.stories.length === 1 ? "story" : "stories"}. They are not saved in the project, so download what you want to keep.

@@ -81,6 +81,7 @@ Rules:
 - Take roles from the description and from tables that stand for people. When neither tells you who does something, choose the most likely role and mark the story assumed.
 - Take rules in the acceptance checks from the model where it shows them: what is required, what must be unique, what may be empty, and what happens when something is deleted.
 - Every part of the app that has a goal of its own gets at least one story, before any part gets many.
+- When there is a <focus>, the person wants stories about those tables only. What someone does in every story is done to something in a focus table: adding it, changing it, finding it, deciding about it, or linking it to something else. The other tables are there only to explain the links. Leave out every goal that belongs to one of them, even when it is close by. A single table usually gives three to eight stories. Write fewer rather than going beyond the focus.
 - Do not include real people's details.`;
 
 export interface UserStoriesInput {
@@ -88,6 +89,8 @@ export interface UserStoriesInput {
   notes: string;
   about: string;
   facts: string;
+  /** The only tables to write about. Empty for the whole project. */
+  focus: string[];
 }
 
 export const buildUserStoriesPrompt = (i: UserStoriesInput): string =>
@@ -95,8 +98,9 @@ export const buildUserStoriesPrompt = (i: UserStoriesInput): string =>
     section("project", [i.name, i.notes].filter(Boolean).join("\n")),
     section("description", i.about),
     section("facts", i.facts),
+    section("focus", i.focus.join("\n")),
     section("not_visible_to_you", "The sample rows, and the app that will use this database."),
-    "Write the user stories for this app.",
+    i.focus.length > 0 ? "Write the user stories about the tables in <focus>, and about no other table." : "Write the user stories for this app.",
   );
 
 const lines = (items: string[], count: number) =>
@@ -112,8 +116,11 @@ const part = (value: string, opening: RegExp) =>
     .replace(opening, "")
     .replace(/[\s.]+$/, "");
 
-/** Drops every story that is only about tables that do not exist, and forgets unknown tables of the others. */
-export function tidyUserStories(raw: z.output<typeof userStoriesSchema>, tables: string[]): UserStories {
+/**
+ * Drops every story that is only about tables outside `tables`, and forgets such tables of the others.
+ * With `focused`, a story also has to name one of them.
+ */
+export function tidyUserStories(raw: z.output<typeof userStoriesSchema>, tables: string[], focused = false): UserStories {
   const named = (name: string) => tables.find((t) => t.toLowerCase() === name.trim().toLowerCase());
   return {
     stories: raw.stories
@@ -125,11 +132,11 @@ export function tidyUserStories(raw: z.output<typeof userStoriesSchema>, tables:
         benefit: part(fit(s.benefit, 300), /^so\s+that\s+/i),
         acceptance: lines(s.acceptance, 6),
         tables: [...new Set(s.tables.flatMap((t) => named(t) ?? []))],
-        invented: s.tables.length > 0 && !s.tables.some(named),
+        outside: (focused || s.tables.length > 0) && !s.tables.some(named),
       }))
-      .filter((s) => !s.invented && s.role && s.want)
+      .filter((s) => !s.outside && s.role && s.want)
       .slice(0, MAX_STORIES)
-      .map(({ invented: _, ...story }) => story),
+      .map(({ outside: _, ...story }) => story),
     questions: lines(raw.questions, 5),
   };
 }
